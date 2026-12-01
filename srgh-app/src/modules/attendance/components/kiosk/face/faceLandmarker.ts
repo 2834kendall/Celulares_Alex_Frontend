@@ -1,4 +1,5 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision'
+import { FACE_MODELS_BASE } from './modelPaths'
 import { blankCanvas, warmUp } from './warmUp'
 
 /**
@@ -12,8 +13,8 @@ import { blankCanvas, warmUp } from './warmUp'
  * (antispoof.ts).
  */
 
-const WASM_PATH = '/models/mediapipe-wasm'
-const MODEL_PATH = '/models/face_landmarker.task'
+const WASM_PATH = `${FACE_MODELS_BASE}/mediapipe-wasm`
+const MODEL_PATH = `${FACE_MODELS_BASE}/face_landmarker.task`
 
 /**
  * El kiosco y el registro comparten la instancia de dos rostros para que

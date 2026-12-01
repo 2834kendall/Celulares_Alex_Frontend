@@ -1,4 +1,5 @@
 import { FACE_EMBEDDING_DIM, FACE_INPUT_SIZE } from '@/modules/attendance/lib/face/model'
+import { FACE_MODELS_BASE } from './modelPaths'
 import { computeTestEmbedding } from './testEmbedding'
 import { blankCanvas, warmUp } from './warmUp'
 
@@ -23,7 +24,7 @@ import { blankCanvas, warmUp } from './warmUp'
  * produccion.
  */
 
-const MODEL_URL = '/models/face-api'
+const MODEL_URL = `${FACE_MODELS_BASE}/face-api`
 const TEST_MODE = process.env.NEXT_PUBLIC_FACE_TEST_MODE === 'true'
 
 let modelLoadPromise: Promise<void> | null = null

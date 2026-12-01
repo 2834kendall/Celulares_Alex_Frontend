@@ -1,4 +1,6 @@
 import type { HandLandmarker } from '@mediapipe/tasks-vision'
+import { loadModelBytes } from './modelCache'
+import { FACE_MODELS_BASE } from './modelPaths'
 import { blankCanvas, warmUp } from './warmUp'
 
 /**
@@ -12,8 +14,8 @@ import { blankCanvas, warmUp } from './warmUp'
  * scripts/setup-face-assets.mjs lo verifica por SHA-256.
  */
 
-const WASM_PATH = '/models/mediapipe-wasm'
-const MODEL_PATH = '/models/hand_landmarker.task'
+const WASM_PATH = `${FACE_MODELS_BASE}/mediapipe-wasm`
+const MODEL_PATH = `${FACE_MODELS_BASE}/hand_landmarker.task`
 
 let handPromise: Promise<HandLandmarker> | null = null
 
@@ -24,9 +26,14 @@ export function getHandLandmarker(): Promise<HandLandmarker> {
       // toca APIs del navegador al evaluarse y rompe el SSR.
       const { HandLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
       const fileset = await FilesetResolver.forVisionTasks(WASM_PATH)
+      // 7,8 MB: por encima del tope de la caché HTTP de varios navegadores, asi
+      // que se guarda aparte (ver modelCache.ts).
+      const model = await loadModelBytes(MODEL_PATH)
       const create = (delegate: 'GPU' | 'CPU') =>
         HandLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+          // Copia por intento: el reintento en CPU no debe recibir un buffer que
+          // el primero ya haya consumido.
+          baseOptions: { modelAssetBuffer: model.slice(), delegate },
           runningMode: 'VIDEO',
           numHands: 2,
         })

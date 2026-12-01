@@ -1,3 +1,4 @@
+import { FACE_MODELS_BASE } from './modelPaths'
 import { warmUp } from './warmUp'
 
 /**
@@ -40,8 +41,9 @@ import { warmUp } from './warmUp'
  * Margenes medidos con esa convencion: imagen real 0.999, foto de foto 0.011.
  */
 
-const MODEL_URL = '/models/antispoof/minifasnet_v2.onnx'
-const WASM_PATH = '/models/ort/'
+const MODEL_URL = `${FACE_MODELS_BASE}/antispoof/minifasnet_v2.onnx`
+// Con barra final: onnxruntime-web concatena el nombre del .wasm tal cual.
+const WASM_PATH = `${FACE_MODELS_BASE}/ort/`
 
 /** Lado (px) de la entrada del modelo. */
 export const ANTISPOOF_INPUT = 80
