@@ -111,6 +111,15 @@ persistente o un almacenamiento de objetos detrás de la misma ruta `/models/v/`
 versión **antes** de desplegar la app. Nunca se debe servir un hash con bytes distintos a los suyos.
 Hay que fijar la ventana: edad máxima de una pestaña del kiosco abierta y ventana de rollback.
 
+**Si una pestaña vieja pierde su versión.** El kiosco es solo Face ID (no hay PIN): sin modelos
+nadie puede marcar. Por eso, cuando los modelos fallan, `versionGuard.ts` consulta el
+`manifest.json` de la versión de esa pestaña; si el servidor responde **404** (la versión ya no
+existe), recarga la página **una sola vez** para tomar el build actual. Sin red no recarga: el
+kiosco trabaja sin conexión y recargar sin red lo dejaría sin abrir. Con esto, conservar las
+versiones anteriores deja de ser un requisito para que el kiosco se recupere solo; sigue siendo
+necesario para que un rollback y las pestañas abiertas no tengan ni siquiera el corte de la
+recarga.
+
 ## Lo que conviene NO hacer
 
 - **Índices para todas las FK sin índice**: cada uno cuesta en cada escritura. Se agregan
