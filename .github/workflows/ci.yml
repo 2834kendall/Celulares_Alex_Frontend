@@ -381,6 +381,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # SGRH-124: la version de los modelos faciales (public/models/v/<hash>)
+      # debe estar completa, con cada archivo igual a su manifiesto.
+      - name: Verify face assets
+        run: pnpm face-assets:verify
+
   # Compuerta unica para la proteccion de rama: en vez de exigir cada job y
   # cada shard por separado (y tener que actualizar esa lista al cambiar la
   # cantidad de shards), la regla de `dev` exige solo este check.

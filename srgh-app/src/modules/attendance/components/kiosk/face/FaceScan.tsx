@@ -19,6 +19,7 @@ import { discardFaceLandmarker, getFaceLandmarker } from './faceLandmarker'
 import { analysisStride, createFrameRateMeter } from './frameRate'
 import { faceBounds, overlapsPreviousFace, primaryFace, type FaceBounds } from './primaryFace'
 import { getHandLandmarker } from './handLandmarker'
+import { reloadIfVersionGone } from './versionGuard'
 import { computeEmbedding, preloadEmbeddingModel } from './embedding'
 import { preloadAntispoofModel, scoreRealness } from './antispoof'
 import { eyeTiltAngle, faceCropBox, firstFaceLandmarks } from './landmarks'
@@ -358,6 +359,13 @@ export function FaceScan({
         landmarker = models[0]
         handLandmarker = models[1]
       } catch {
+        // Un kiosco con el build anterior puede pedir una version de modelos que
+        // el servidor ya no tiene (SGRH-124): sin PIN no habria como marcar. Si
+        // es eso, recarga una vez para tomar el build actual.
+        if (await reloadIfVersionGone()) {
+          stopCamera()
+          return
+        }
         fail('No se pudieron cargar los modelos de reconocimiento.')
         return
       }

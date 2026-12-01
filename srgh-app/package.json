@@ -8,7 +8,8 @@
   "scripts": {
     "predev": "node scripts/setup-face-assets.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/setup-face-assets.mjs",
+    "prebuild": "node scripts/setup-face-assets.mjs --strict",
+    "face-assets:verify": "node scripts/setup-face-assets.mjs --verify",
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --cache --cache-strategy content",
