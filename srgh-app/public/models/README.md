@@ -31,6 +31,21 @@ hace fallar `pnpm dev` y `pnpm build`.
 Para actualizar un modelo: cambiar la revisión y el hash juntos en el script,
 borrar el archivo y correr `pnpm dev` para que se descargue y verifique.
 
+### Versión por contenido (SGRH-124)
+
+Tras verificar, el script publica el conjunto completo (modelos, pesos de face-api,
+runtime de MediaPipe y par de onnxruntime) en `public/models/v/<hash>/` junto con un
+`manifest.json` (archivo, tamaño y SHA-256). El `<hash>` sale del contenido, no de las
+fechas, así que un despliegue con los mismos modelos conserva las URLs y las tablets
+reutilizan su caché sin preguntar al servidor. Los cargadores toman la base de
+`src/modules/attendance/components/kiosk/face/modelPaths.ts`.
+
+- `v/` y `.face-models.json` los genera el script: no se versionan.
+- `pnpm build` usa `--strict` (falla si falta algo); `pnpm face-assets:verify` revisa
+  la versión vigente contra su manifiesto.
+- Las versiones anteriores **no se borran**: las pestañas abiertas y un rollback las
+  siguen pidiendo. Ver la retención en `docs/arquitectura/rendimiento.md`.
+
 ### Por qué el registro usa además el detector de manos
 
 Ninguno de los otros tres modelos nota una mano sobre la cara: el Face
