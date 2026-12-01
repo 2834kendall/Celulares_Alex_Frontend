@@ -96,7 +96,7 @@ describe('createEmployee (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'No tienes permiso para crear usuarios del sistema.',
+      error: 'No tenés permiso para crear usuarios del sistema.',
     })
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
@@ -246,16 +246,17 @@ describe('createEmployee (server action)', () => {
     })
 
     const resConMensaje = await createEmployee(VALID_INPUT)
+    // El mensaje de la base viene en tuteo: se muestra en voseo (SGRH-123).
     expect(resConMensaje).toEqual({
       ok: false,
-      error: 'No tienes acceso a la sucursal seleccionada.',
+      error: 'No tenés acceso a la sucursal seleccionada.',
     })
 
     mockRpc({ data: null, error: { code: '42501', message: '' } })
     const resSinMensaje = await createEmployee(VALID_INPUT)
     expect(resSinMensaje).toEqual({
       ok: false,
-      error: 'No tienes permiso para crear empleados.',
+      error: 'No tenés permiso para crear empleados.',
     })
   })
 

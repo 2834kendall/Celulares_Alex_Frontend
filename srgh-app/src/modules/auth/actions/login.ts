@@ -12,18 +12,18 @@ function getLoginMessage(error: AuthError) {
   const message = error.message.toLowerCase()
 
   if (error.status === 429 || error.code === 'over_request_rate_limit') {
-    return 'Demasiados intentos. Espere un momento antes de volver a intentar.'
+    return 'Demasiados intentos. Esperá un momento antes de volver a intentar.'
   }
 
   if (error.code === 'email_not_confirmed' || message.includes('email not confirmed')) {
-    return 'No se pudo completar el acceso. Confirme su correo o contacte al administrador.'
+    return 'No se pudo completar el acceso. Confirmá tu correo o contactá al administrador.'
   }
 
   if (message.includes('failed to fetch') || message.includes('network')) {
-    return 'No se pudo conectar con el servicio de autenticación. Revise la conexión e intente de nuevo.'
+    return 'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.'
   }
 
-  return 'Credenciales invalidas.'
+  return 'Credenciales inválidas.'
 }
 
 /**
@@ -35,7 +35,7 @@ export async function login(input: LoginInput): Promise<LoginResult> {
   const parsed = loginSchema.safeParse(input)
 
   if (!parsed.success) {
-    return { ok: false, error: 'Datos de acceso invalidos.' }
+    return { ok: false, error: 'Datos de acceso inválidos.' }
   }
 
   // Usuario de kiosco (SGRH-111): sin `@`, se busca el correo interno de su
@@ -52,10 +52,10 @@ export async function login(input: LoginInput): Promise<LoginResult> {
       return {
         ok: false,
         error:
-          'No se pudo conectar con el servicio de autenticación. Revise la conexión e intente de nuevo.',
+          'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.',
       }
     }
-    if (!kiosk) return { ok: false, error: 'Credenciales invalidas.' }
+    if (!kiosk) return { ok: false, error: 'Credenciales inválidas.' }
     email = kiosk.kio_email
   }
 

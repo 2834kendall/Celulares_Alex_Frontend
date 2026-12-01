@@ -3453,6 +3453,7 @@ export type Database = {
         Args: { p_npe_id: number }
         Returns: number | null
       }
+      normalizar_identificacion: { Args: { p_numero: string }; Returns: string }
       sucursales_visibles: { Args: never; Returns: number[] }
       get_emp_id: { Args: never; Returns: number }
       get_empresa_id: { Args: never; Returns: number }
@@ -3463,6 +3464,7 @@ export type Database = {
         Args: { p_bruto_anterior: number; p_calculo: Json; p_ndt_id: number }
         Returns: undefined
       }
+      identificacion_en_uso: { Args: { p_numero: string }; Returns: boolean }
       nomina_asistencia_periodo: {
         Args: { p_desde: string; p_hasta: string; p_lab_ids: number[] }
         Returns: Json
@@ -3525,6 +3527,10 @@ export type Database = {
         }
         Returns: string
       }
+      sgrh_revoke_user_sessions: {
+        Args: { p_auth: string }
+        Returns: undefined
+      }
       sgrh_save_branch: {
         Args: {
           p_actor: string
@@ -3549,6 +3555,14 @@ export type Database = {
           p_permisos: string[]
         }
         Returns: number
+      }
+      sgrh_sesion_vigente: { Args: never; Returns: boolean }
+      sgrh_usuarios_ultimo_acceso_empresa: {
+        Args: { p_empresa_id: number }
+        Returns: {
+          last_sign_in_at: string | null
+          usr_auth_id: string
+        }[]
       }
       sucursal_visible: { Args: { p_sucursal_id: number }; Returns: boolean }
       terminar_contrato: {
