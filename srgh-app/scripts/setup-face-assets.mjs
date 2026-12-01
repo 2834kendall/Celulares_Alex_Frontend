@@ -24,7 +24,13 @@
  * llega a servirse. Un archivo presente que no coincide hace fallar el
  * script (y con el `pnpm dev` / `pnpm build`), en vez de avisar y seguir.
  *
- * Sin red, en cambio, solo se avisa: el kiosco cae al flujo de PIN.
+ * Sin red, en cambio, solo se avisa: el kiosco cae al flujo de PIN. Con
+ * --strict (prebuild) ya no: el build falla.
+ *
+ * VERSION POR CONTENIDO (SGRH-124): al final, el conjunto completo se publica
+ * en public/models/v/<hash>/ (ver lib/face-asset-set.mjs). Las versiones
+ * anteriores NO se borran: las pestanas abiertas y un rollback las siguen
+ * pidiendo. El hash vigente queda en .face-models.json.
  */
 import {
   copyFileSync,
@@ -39,9 +45,42 @@ import {
 import { createHash } from 'node:crypto'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { collectFileSet, publishFileSet, verifyPublishedSet } from './lib/face-asset-set.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const publicModels = join(root, 'public', 'models')
+const versionsRoot = join(publicModels, 'v')
+/** Version vigente: la lee next.config.ts para fijar el hash en el cliente. */
+const versionFile = join(root, '.face-models.json')
+
+/**
+ * --strict (prebuild): una descarga fallida o un archivo faltante falla el
+ *   empaquetado en vez de avisar. Sin esto, un build sin red saldria "bien" con
+ *   un kiosco que cae al PIN.
+ * --verify: no descarga ni copia nada; comprueba que la version vigente este
+ *   completa en public/models/v/<hash> (para correr antes de desplegar).
+ */
+const strict = process.argv.includes('--strict')
+const verifyOnly = process.argv.includes('--verify')
+
+if (verifyOnly) {
+  if (!existsSync(versionFile)) {
+    console.error(
+      '[face-assets] ERROR: no hay .face-models.json; corre pnpm build o predev primero.'
+    )
+    process.exit(1)
+  }
+  const { hash } = JSON.parse(readFileSync(versionFile, 'utf8'))
+  const problems = verifyPublishedSet(join(versionsRoot, hash))
+  if (problems.length > 0) {
+    console.error(
+      `[face-assets] ERROR: la version ${hash} esta incompleta:\n  ${problems.join('\n  ')}`
+    )
+    process.exit(1)
+  }
+  console.log(`[face-assets] La version ${hash} esta completa.`)
+  process.exit(0)
+}
 
 /** Commit de vladmandic/face-api que publico estos pesos (marzo 2021). */
 const FACE_API_REVISION = 'ad61f77ea2962809bed52b5b18966fea80ab1273'
@@ -204,11 +243,44 @@ if (!verified) {
   )
   process.exitCode = 1
 } else if (missing.length > 0) {
-  console.warn(
-    `[face-assets] AVISO: faltan modelos en public/models: ${missing.join(', ')}.\n` +
-      '  El kiosco caera automaticamente al flujo de PIN hasta que existan.\n' +
-      '  Ver srgh-app/public/models/README.md para las fuentes de descarga.'
-  )
+  const detail =
+    `faltan modelos en public/models: ${missing.join(', ')}.\n` +
+    '  El kiosco caera automaticamente al flujo de PIN hasta que existan.\n' +
+    '  Ver srgh-app/public/models/README.md para las fuentes de descarga.'
+  if (strict) {
+    console.error(
+      `[face-assets] ERROR: ${detail}\n  Con --strict (build) no se publica una version incompleta.`
+    )
+    process.exitCode = 1
+  } else {
+    console.warn(`[face-assets] AVISO: ${detail}`)
+  }
 } else {
   console.log('[face-assets] Runtime WASM copiado y modelos verificados.')
+}
+
+// SGRH-124: version por contenido. Solo se publica con todo el conjunto: una
+// version a medias nunca recibe URL. Sin version (modelos faltantes en dev) el
+// cliente usa las rutas /models de siempre.
+if (process.exitCode !== 1) {
+  const { entries, missing: missingInSet } = collectFileSet(publicModels)
+  if (missingInSet.length > 0) {
+    const msg = `falta parte del conjunto versionado: ${missingInSet.join(', ')}.`
+    if (strict) {
+      console.error(`[face-assets] ERROR: ${msg}`)
+      process.exitCode = 1
+    } else {
+      console.warn(`[face-assets] AVISO: ${msg} Se usan las rutas /models sin version.`)
+    }
+  } else {
+    const published = publishFileSet(entries, versionsRoot)
+    writeFileSync(
+      versionFile,
+      `${JSON.stringify({ hash: published.hash, base: `/models/v/${published.hash}` }, null, 2)}\n`
+    )
+    console.log(
+      `[face-assets] Version ${published.hash} ${published.reused ? 'ya publicada' : 'publicada'} ` +
+        `(${published.files.length} archivos) en ${relative(root, published.dir)}.`
+    )
+  }
 }
