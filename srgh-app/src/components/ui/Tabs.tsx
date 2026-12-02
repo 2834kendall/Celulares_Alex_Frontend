@@ -1,9 +1,11 @@
 'use client'
 
+import type { KeyboardEvent } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { useConfirmLeave } from '@/hooks/useUnsavedChanges'
+import { useScrollOverflow } from '@/hooks/useScrollOverflow'
 
 export interface TabDefinition<T extends string> {
   id: T
@@ -72,6 +74,7 @@ export function Tabs<T extends string>({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const confirmLeave = useConfirmLeave()
+  const { attach: attachList, style: listFadeStyle } = useScrollOverflow<HTMLDivElement>()
 
   const defaultTab = tabs[0]
 
@@ -98,6 +101,27 @@ export function Tabs<T extends string>({
   const grouped = tabs.filter((tab) => !tab.standalone)
   const standalone = tabs.filter((tab) => tab.standalone)
 
+  // Teclado del patron WAI-ARIA: flechas, Inicio y Fin mueven el foco entre
+  // pestañas (con tabIndex rotativo, solo la activa entra por Tab).
+  function moveWithArrows(event: KeyboardEvent<HTMLDivElement>) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    )
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current === -1) return
+    event.preventDefault()
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next].focus()
+    buttons[next].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
   function renderTab(tab: TabDefinition<T>) {
     const { id, label, icon: Icon } = tab
     const active = activeTab.id === id
@@ -110,12 +134,15 @@ export function Tabs<T extends string>({
         id={`${idPrefix}-tab-${id}`}
         aria-selected={active}
         aria-controls={`${idPrefix}-tabpanel-${id}`}
+        tabIndex={tab.standalone || active ? 0 : -1}
         onClick={() => setActiveTab(id)}
         className={
           tab.standalone
             ? cn(
                 STANDALONE_BUTTON,
-                active ? 'bg-brand-700 ring-2 ring-brand-700/30' : 'bg-brand-600 hover:bg-brand-700'
+                active
+                  ? 'bg-brand-action-hover ring-2 ring-brand-700/30'
+                  : 'bg-brand-action hover:bg-brand-action-hover'
               )
             : cn(
                 TAB_BUTTON,
@@ -162,8 +189,11 @@ export function Tabs<T extends string>({
       */}
       <div className="flex flex-col items-center gap-2 @sm:flex-row @sm:flex-wrap @sm:items-center">
         <div
+          ref={attachList}
           role="tablist"
           aria-label={ariaLabel}
+          style={listFadeStyle}
+          onKeyDown={moveWithArrows}
           // Una sola fila SIEMPRE, y si no caben se desliza de lado. Al
           // envolver, la segunda fila quedaba con una sola pestaña centrada
           // bajo las otras dos y se leia como un error de maquetado. El

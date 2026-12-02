@@ -51,13 +51,12 @@ export function PlazoAnulacionForm({ horasActuales }: PlazoAnulacionFormProps) {
   return (
     <div className={`${CARD} max-w-xl p-5`}>
       <h2 className="text-sm font-bold text-slate-900">Anular pagos de aguinaldo y liquidación</h2>
-      <p className="mt-1 text-xs leading-relaxed text-slate-500">
-        Si un aguinaldo o una liquidación se pagó por error, se puede anular durante este plazo
-        desde que se registró el pago, con un motivo. El pago queda en el historial como anulado y
-        se puede volver a pagar con un comprobante nuevo. Pasado el plazo ya no se puede anular.
+      <p className="mt-1 text-xs text-slate-500">
+        Horas desde el registro del pago para poder anularlo, con un motivo. Pasado el plazo ya no
+        se puede.
       </p>
 
-      <div className="mt-4 max-w-[12rem]">
+      <div className="mt-4">
         <label className={LABEL} htmlFor="horas-anular-pago">
           Horas para anular
         </label>
@@ -71,20 +70,31 @@ export function PlazoAnulacionForm({ horasActuales }: PlazoAnulacionFormProps) {
           value={valor}
           disabled={saving}
           aria-invalid={!valido}
+          aria-describedby={
+            valido ? 'horas-anular-pago-ayuda' : 'horas-anular-pago-ayuda horas-anular-pago-error'
+          }
           onChange={(e) => setValor(e.target.value)}
-          className={`${INPUT} tabular-nums`}
+          className={`${INPUT} max-w-[12rem] tabular-nums`}
         />
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p id="horas-anular-pago-ayuda" className="mt-1 text-xs text-slate-500">
           Entre {HORAS_ANULAR_PAGO_MIN} y {HORAS_ANULAR_PAGO_MAX} horas (30 días). Por defecto, 48.
         </p>
         {!valido && (
-          <p className="mt-1 text-[11px] font-medium text-rose-600">
+          <p
+            id="horas-anular-pago-error"
+            aria-live="polite"
+            className="mt-1 text-xs font-medium text-rose-600"
+          >
             Tiene que ser un número entero entre {HORAS_ANULAR_PAGO_MIN} y {HORAS_ANULAR_PAGO_MAX}.
           </p>
         )}
       </div>
 
-      <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+      <p className="mt-4 text-xs text-slate-500">
+        El pago queda en el historial como anulado y se puede volver a registrar.
+      </p>
+
+      <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
         <Button onClick={guardar} disabled={saving || !valido || sinCambios} size="md">
           {saving && <Loader2 className={SPINNER} />}
           Guardar cambios

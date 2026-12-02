@@ -72,7 +72,7 @@ export function ApplicationCardView({
             <p className="truncate text-xs font-bold text-slate-900">
               {application.candidatoNombre}
             </p>
-            <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-600">
+            <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-600">
               <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{application.puestoNombre}</span>
             </p>

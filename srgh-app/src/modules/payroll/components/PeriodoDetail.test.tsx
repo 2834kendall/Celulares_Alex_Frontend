@@ -125,7 +125,7 @@ describe('PeriodoDetail: filas que paga una liquidación', () => {
     expect(screen.getAllByText('En liquidación n.° 55').length).toBeGreaterThan(0)
     expect(screen.getByText('1 fila(s) se pagan en una liquidación')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /se pagan en una liquidación/ }))
-    expect(screen.getByText(/Fabián Rojas: su salario de esta quincena va/)).toBeInTheDocument()
+    expect(screen.getByText(/Fabián Rojas: su salario de esta quincena se paga/)).toBeInTheDocument()
   })
 
   it('no suma la fila a lo que sale del banco por esta planilla', () => {
@@ -188,7 +188,7 @@ describe('PeriodoDetail: avisos desplegables', () => {
 
     const aviso = screen.getByRole('button', { name: /1 empleado\(s\) con días para revisar/ })
     expect(aviso).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Marcas en días sin horario/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguno bloquea el pago/)).not.toBeInTheDocument()
     expect(screen.queryByText(/06\/09\/2026/)).not.toBeInTheDocument()
   })
 
@@ -198,12 +198,12 @@ describe('PeriodoDetail: avisos desplegables', () => {
 
     await userEvent.click(aviso)
     expect(aviso).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(/Marcas en días sin horario/)).toBeInTheDocument()
+    expect(screen.getByText(/Ninguno bloquea el pago/)).toBeInTheDocument()
     expect(screen.getByText(/06\/09\/2026/)).toBeInTheDocument()
 
     await userEvent.click(aviso)
     expect(aviso).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Marcas en días sin horario/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguno bloquea el pago/)).not.toBeInTheDocument()
   })
 
   it('el aviso de marcas incompletas también es desplegable', async () => {

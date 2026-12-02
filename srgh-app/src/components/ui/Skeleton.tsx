@@ -83,13 +83,13 @@ export function TabsSkeleton({ count }: { count: number }) {
 export function StatCardsSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className={cn(CARD, 'flex items-center gap-2.5 p-3')}>
-            <Skeleton className="h-8 w-8 shrink-0" rounded="rounded-lg" />
+          <div key={i} className={cn(CARD, 'flex min-h-[4.625rem] items-center gap-3 p-4')}>
+            <Skeleton className="h-10 w-10 shrink-0" rounded="rounded-xl" />
             <div className="space-y-1.5">
-              <Skeleton className="h-2.5 w-20" />
-              <Skeleton className="h-4 w-10" />
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-5 w-10" />
             </div>
           </div>
         ))}

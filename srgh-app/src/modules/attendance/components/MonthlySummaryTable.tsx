@@ -95,7 +95,7 @@ export function MonthlySummaryTable({ monthISO, rows }: MonthlySummaryTableProps
     // abierto, cerrado, o en cualquier tamaño intermedio.
     <div className="@container space-y-4">
       {/* Mismo criterio que el panel diario: una columna o tres, nunca dos. */}
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         <StatCard icon={Users} label="Colaboradores" value={rows.length} />
         <StatCard icon={Clock} tone="amber" label="Tardías del mes" value={totalTardias} />
         <StatCard icon={CalendarX2} tone="rose" label="Ausencias del mes" value={totalAusencias} />

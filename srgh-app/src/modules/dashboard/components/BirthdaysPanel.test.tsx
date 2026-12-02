@@ -144,13 +144,19 @@ describe('birthday dashboard interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Celebrar' }))
     expect(screen.getByTestId('cake')).toHaveAttribute('data-party', 'true')
   })
-  it('remembers congratulations per person and clears the party timer', () => {
+  it('has no fake "Felicitar" button: copying the greeting is the only action', () => {
+    render(<BirthdaysPanel {...props} />)
+    fireEvent.click(within(row()).getByRole('button', { expanded: false }))
+    expect(screen.queryByRole('button', { name: 'Felicitar' })).not.toBeInTheDocument()
+    expect(within(row()).getByRole('button', { name: 'Copiar mensaje' })).toBeInTheDocument()
+  })
+  it('celebrates and clears the party timer after a successful copy', async () => {
     vi.useFakeTimers()
     render(<BirthdaysPanel {...props} />)
     fireEvent.click(within(row()).getByRole('button', { expanded: false }))
-    fireEvent.click(within(row()).getByRole('button', { name: 'Felicitar' }))
-    expect(within(row()).getByRole('button', { name: 'Felicitado' })).toBeInTheDocument()
-    expect(within(row('Persona 2')).getByRole('button', { name: 'Felicitar' })).toBeInTheDocument()
+    await act(async () =>
+      fireEvent.click(within(row()).getByRole('button', { name: 'Copiar mensaje' }))
+    )
     expect(screen.getByTestId('cake')).toHaveAttribute('data-party', 'true')
     act(() => vi.advanceTimersByTime(1700))
     expect(screen.getByTestId('cake')).toHaveAttribute('data-party', 'false')

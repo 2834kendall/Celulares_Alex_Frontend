@@ -13,7 +13,7 @@ const TONES: Record<BadgeTone, string> = {
 }
 
 const SIZES: Record<BadgeSize, string> = {
-  xs: 'px-2 py-0.5 text-[10px]',
+  xs: 'px-2 py-0.5 text-[11px]',
   sm: 'px-2 py-0.5 text-[11px]',
 }
 

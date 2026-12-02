@@ -90,7 +90,7 @@ export function ConceptosList({ conceptos, canWrite }: ConceptosListProps) {
           Todo concepto <span className="font-semibold">activo</span> aparece en la próxima
           plantilla de <span className="font-semibold text-emerald-700">Excel</span> que se
           descargue. Los marcados con{' '}
-          <span className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200">
+          <span className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200">
             Excel
           </span>{' '}
           (ingreso o deducción de monto manual) salen como una columna que se llena a mano; los
@@ -161,7 +161,7 @@ export function ConceptosList({ conceptos, canWrite }: ConceptosListProps) {
                       {ES_COLUMNA_EXCEL.has(concepto.con_tipo_calculo) && (
                         <span
                           title="Es una columna editable en la plantilla de Excel"
-                          className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200"
+                          className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200"
                         >
                           Excel
                         </span>
@@ -244,7 +244,7 @@ export function ConceptosList({ conceptos, canWrite }: ConceptosListProps) {
                         {ES_COLUMNA_EXCEL.has(concepto.con_tipo_calculo) && (
                           <span
                             title="Es una columna editable en la plantilla de Excel"
-                            className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200"
+                            className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-800 ring-1 ring-inset ring-emerald-200"
                           >
                             Excel
                           </span>

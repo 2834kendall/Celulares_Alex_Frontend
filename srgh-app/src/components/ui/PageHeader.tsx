@@ -54,7 +54,7 @@ export function PageHeader({
             <Link
               href={backHref}
               aria-label={backLabel ?? 'Volver'}
-              className={cn(ICON_CONTROL_BASE, ICON_CONTROL_TONES.slate, 'shrink-0')}
+              className={cn(ICON_CONTROL_BASE, ICON_CONTROL_TONES.slate, 'shrink-0 self-start')}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>

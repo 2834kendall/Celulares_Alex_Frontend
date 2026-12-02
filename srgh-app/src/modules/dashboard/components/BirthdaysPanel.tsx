@@ -78,7 +78,6 @@ export function BirthdaysPanel({
   const [month, setMonth] = useState(todayMonth)
   const [showAll, setShowAll] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [congratulated, setCongratulated] = useState<ReadonlySet<number>>(new Set())
   const [copiedId, setCopiedId] = useState<number | null>(null)
   const [burst, setBurst] = useState(0)
   const [party, setParty] = useState(false)
@@ -142,11 +141,6 @@ export function BirthdaysPanel({
     partyTimeout.current = setTimeout(() => setParty(false), PARTY_MS)
   }
 
-  function congratulate(id: number) {
-    setCongratulated((current) => new Set(current).add(id))
-    celebrate()
-  }
-
   function copyMessage(birthday: UpcomingBirthday) {
     const message = `¡Feliz cumpleaños, ${firstName(birthday.nombre)}! Que tengás un gran día.`
     /* Clipboard needs a secure context and can be denied: the button simply
@@ -155,6 +149,7 @@ export function BirthdaysPanel({
       ?.writeText(message)
       .then(() => {
         setCopiedId(birthday.id)
+        celebrate()
         if (copiedTimeout.current) clearTimeout(copiedTimeout.current)
         copiedTimeout.current = setTimeout(() => setCopiedId(null), COPIED_MS)
       })
@@ -378,7 +373,6 @@ export function BirthdaysPanel({
                   {rows.map((birthday, index) => {
                     const isOpen = openId === birthday.id
                     const isToday = birthday.daysUntil === 0
-                    const wasCongratulated = congratulated.has(birthday.id)
                     const closeness =
                       1 - Math.min(birthday.daysUntil, RING_WINDOW_DAYS) / RING_WINDOW_DAYS
 
@@ -489,38 +483,17 @@ export function BirthdaysPanel({
                                 <button
                                   type="button"
                                   tabIndex={isOpen ? 0 : -1}
-                                  onClick={() => congratulate(birthday.id)}
+                                  onClick={() => copyMessage(birthday)}
                                   className={cn(
                                     'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition duration-200 active:scale-95 pointer-coarse:min-h-11',
-                                    wasCongratulated
+                                    copiedId === birthday.id
                                       ? 'bg-emerald-50 text-emerald-700'
                                       : 'bg-brand-700 text-white hover:-translate-y-0.5 hover:bg-brand-800'
                                   )}
                                 >
-                                  {wasCongratulated ? (
-                                    <>
-                                      <Check className="dash-pop h-3.5 w-3.5" aria-hidden="true" />
-                                      Felicitado
-                                    </>
-                                  ) : (
-                                    <>
-                                      <PartyPopper className="h-3.5 w-3.5" aria-hidden="true" />
-                                      Felicitar
-                                    </>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  tabIndex={isOpen ? 0 : -1}
-                                  onClick={() => copyMessage(birthday)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-50 active:scale-95 pointer-coarse:min-h-11"
-                                >
                                   {copiedId === birthday.id ? (
                                     <>
-                                      <Check
-                                        className="dash-pop h-3.5 w-3.5 text-emerald-600"
-                                        aria-hidden="true"
-                                      />
+                                      <Check className="dash-pop h-3.5 w-3.5" aria-hidden="true" />
                                       Copiado
                                     </>
                                   ) : (

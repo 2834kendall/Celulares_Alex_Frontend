@@ -525,7 +525,7 @@ function ScoreForm({
         <>
           {/* Visible aunque la sección esté cerrada: algo no llegó a guardarse. */}
           {status === 'error' && (
-            <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700">
+            <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-px text-[11px] font-semibold text-amber-700">
               Sin guardar
             </span>
           )}

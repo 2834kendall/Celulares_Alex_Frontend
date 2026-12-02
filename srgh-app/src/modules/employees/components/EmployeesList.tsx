@@ -68,7 +68,7 @@ export function EmployeesList({ employees, canWrite }: EmployeesListProps) {
     // se colapsa, asi que a un mismo ancho de pantalla el espacio real puede
     // ser muy distinto. Mismo criterio que asistencia.
     <div className="@container space-y-4">
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         {/*
           Cada tarjeta filtra por lo que cuenta, con el mismo estado que el
           selector de abajo; tocar la tarjeta activa vuelve a "todos".

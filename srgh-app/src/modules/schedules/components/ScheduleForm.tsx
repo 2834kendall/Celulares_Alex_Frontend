@@ -306,8 +306,8 @@ export function ScheduleForm({
             {sucursales.length > 1 && (
               <div className="mt-3 border-t border-slate-100 pt-3">
                 <p className="mb-2 text-xs text-slate-500">
-                  Sucursal de cada bloque. Si son distintas, al asignar la plantilla el día se
-                  reparte en dos tramos. Sin elegir, se usa la sucursal con la que se asigne.
+                  Si los bloques tienen sucursales distintas, el día se reparte en dos tramos. Sin
+                  elegir, se usa la sucursal de la asignación.
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {(

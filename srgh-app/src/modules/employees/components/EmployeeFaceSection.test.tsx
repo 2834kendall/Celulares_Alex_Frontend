@@ -71,11 +71,11 @@ describe('<EmployeeFaceSection />', () => {
   })
 
   describe('estado del registro', () => {
-    it('sin registro avisa que el kiosco no lo reconoce y ofrece capturar', () => {
+    it('sin registro pide registrar el rostro y ofrece capturar', () => {
       renderSection(SIN_REGISTRO)
 
       expect(screen.getByText('Sin registro')).toBeInTheDocument()
-      expect(screen.getByText(/el kiosco no puede reconocer a esta persona/i)).toBeInTheDocument()
+      expect(screen.getByText(/registrá el rostro para que el kiosco la reconozca/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /capturar rostro/i })).toBeEnabled()
       expect(screen.queryByRole('button', { name: /eliminar registro/i })).not.toBeInTheDocument()
     })
@@ -95,7 +95,7 @@ describe('<EmployeeFaceSection />', () => {
       renderSection(MODELO_VIEJO)
 
       expect(screen.getByText('Requiere nueva captura')).toBeInTheDocument()
-      expect(screen.getByText(/versión anterior del reconocimiento/i)).toBeInTheDocument()
+      expect(screen.getByText(/el kiosco ya no lo usa/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /capturar de nuevo/i })).toBeEnabled()
       expect(screen.queryByText(/última captura/i)).not.toBeInTheDocument()
     })

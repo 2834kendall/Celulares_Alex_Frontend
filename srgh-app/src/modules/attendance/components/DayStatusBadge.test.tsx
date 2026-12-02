@@ -19,7 +19,7 @@ describe('DayStatusBadge', () => {
     render(<DayStatusBadge status={{ kind, tardiness: null, needsAttention: false }} size="xs" />)
 
     const badge = screen.getByText(label)
-    expect(badge).toHaveClass(tone, 'text-[10px]')
+    expect(badge).toHaveClass(tone, 'text-[11px]')
     expect(badge.querySelector(`.lucide-${icon}`)).toHaveAttribute('aria-hidden', 'true')
   })
 

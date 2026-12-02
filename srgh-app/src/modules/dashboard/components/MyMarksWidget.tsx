@@ -60,7 +60,7 @@ export function MyMarksWidget({ summary, step }: { summary: MyDaySummary; step?:
               <span className="mt-1.5 text-[11px] leading-tight font-semibold text-slate-700">
                 {mark.label}
               </span>
-              <span className="text-[11px] text-slate-500 tabular-nums">
+              <span className="text-sm text-slate-500 tabular-nums">
                 <Hora value={mark.time} fallback="—" />
               </span>
             </li>

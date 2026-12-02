@@ -58,8 +58,8 @@ export function ProfileInfo({ email, rol, empresaNombre }: ProfileInfoProps) {
         </dl>
 
         <p className="mt-8 text-xs leading-relaxed text-slate-400">
-          Esta tarjeta muestra los datos de tu cuenta. Los del expediente (contrato, puesto,
-          sucursal) los mantiene Recursos Humanos: si algo no corresponde, avisá a tu encargado.
+          Recursos Humanos mantiene tu expediente. Si algo de tu contrato, puesto o sucursal no
+          corresponde, avisá a tu encargado.
         </p>
       </div>
     </section>

@@ -46,14 +46,14 @@ export function MyScheduleView({
           <Link
             href={`?week=${prevWeek}`}
             aria-label="Semana anterior"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+            className="inline-flex h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60"
           >
             <ChevronLeft className="h-4 w-4" />
           </Link>
           <Link
             href={`?week=${nextWeek}`}
             aria-label="Semana siguiente"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+            className="inline-flex h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60"
           >
             <ChevronRight className="h-4 w-4" />
           </Link>
@@ -161,7 +161,7 @@ function MyScheduleTramo({ tramo, index }: { tramo: MyDayAssignment; index: numb
             Feriado
           </Badge>
         )}
-        <p className="line-clamp-2 text-[11px] font-bold leading-[1.25] text-slate-800">
+        <p className="line-clamp-2 text-xs font-bold leading-[1.25] text-slate-800">
           {tramo.scheduleName ?? (tramo.isCustom ? 'Personalizado' : 'Sin asignar')}
         </p>
         {hasRange && (
@@ -169,7 +169,7 @@ function MyScheduleTramo({ tramo, index }: { tramo: MyDayAssignment; index: numb
           // 5:00 p. m.") casi duplica el largo de "08:00 - 17:00" y en
           // una tarjeta de día se salía. En 24h sigue entrando en una
           // línea, así que ahí no cambia nada.
-          <p className="text-[11px] leading-[1.3] tabular-nums text-slate-600">
+          <p className="text-xs leading-[1.3] tabular-nums text-slate-600">
             <RangoHora inicio={tramo.startTime} fin={tramo.endTime} />
             {tramo.secondStartTime && tramo.secondEndTime && (
               <>

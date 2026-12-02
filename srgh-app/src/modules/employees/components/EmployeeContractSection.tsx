@@ -100,38 +100,64 @@ export function EmployeeContractSection({
           aparece, en vez de ocupar espacio con una tabla vacía. */}
       {cerrados.length > 0 && (
         <SectionCard title="Historial de contrataciones">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-xs">
-              <thead className={TABLE_HEAD}>
-                <tr>
-                  <th className={TABLE_TH}>Puesto</th>
-                  <th className={TABLE_TH}>Sucursal</th>
-                  <th className={TABLE_TH}>Desde</th>
-                  <th className={TABLE_TH}>Hasta</th>
-                  <th className={TABLE_TH}>Motivo de salida</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cerrados.map((c) => (
-                  <tr key={c.lab_id} className={TABLE_ROW}>
-                    <td className={TABLE_TD_STRONG}>{c.puesto_nombre}</td>
-                    <td className={TABLE_TD}>{c.sucursal_nombre}</td>
-                    <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_inicio)}</td>
-                    <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_fin)}</td>
-                    <td className={TABLE_TD}>
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {c.motivo_salida_nombre ?? '—'}
-                        {veLiquidaciones && !c.liquidado && (
-                          <Badge tone="amber" size="xs">
-                            Pendiente de liquidar
-                          </Badge>
-                        )}
-                      </span>
-                    </td>
+          <div className="@container">
+            {/* En angosto cada contrato es una tarjeta: la tabla de cinco
+                columnas obligaba a deslizar de lado para leer una fila. */}
+            <ul className="space-y-2 @2xl:hidden">
+              {cerrados.map((c) => (
+                <li
+                  key={c.lab_id}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs"
+                >
+                  <p className="text-sm font-semibold text-slate-900">{c.puesto_nombre}</p>
+                  <p className="text-slate-600">{c.sucursal_nombre}</p>
+                  <p className="mt-1 tabular-nums text-slate-600">
+                    {formatDate(c.lab_fecha_inicio)} – {formatDate(c.lab_fecha_fin)}
+                  </p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-slate-600">
+                    {c.motivo_salida_nombre ?? '—'}
+                    {veLiquidaciones && !c.liquidado && (
+                      <Badge tone="amber" size="xs">
+                        Pendiente de liquidar
+                      </Badge>
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto @2xl:block">
+              <table className="w-full min-w-[40rem] text-xs">
+                <thead className={TABLE_HEAD}>
+                  <tr>
+                    <th className={TABLE_TH}>Puesto</th>
+                    <th className={TABLE_TH}>Sucursal</th>
+                    <th className={TABLE_TH}>Desde</th>
+                    <th className={TABLE_TH}>Hasta</th>
+                    <th className={TABLE_TH}>Motivo de salida</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {cerrados.map((c) => (
+                    <tr key={c.lab_id} className={TABLE_ROW}>
+                      <td className={TABLE_TD_STRONG}>{c.puesto_nombre}</td>
+                      <td className={TABLE_TD}>{c.sucursal_nombre}</td>
+                      <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_inicio)}</td>
+                      <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_fin)}</td>
+                      <td className={TABLE_TD}>
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          {c.motivo_salida_nombre ?? '—'}
+                          {veLiquidaciones && !c.liquidado && (
+                            <Badge tone="amber" size="xs">
+                              Pendiente de liquidar
+                            </Badge>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </SectionCard>
       )}

@@ -137,7 +137,7 @@ export function PeriodosList({
 
   return (
     <div className="@container space-y-4">
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         {stats.map(({ key, icon, label, value, tone }) => (
           <StatCard
             key={key}

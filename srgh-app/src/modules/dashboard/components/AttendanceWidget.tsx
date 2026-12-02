@@ -148,13 +148,13 @@ export function AttendanceWidget({
             </p>
             <dl className="ml-auto hidden shrink-0 gap-5 text-right @sm:flex">
               <div>
-                <dt className="text-[11px] text-slate-500">En jornada</dt>
+                <dt className="text-xs text-slate-500">En jornada</dt>
                 <dd className="text-lg font-bold text-slate-900">
                   <CountUp value={summary.working} />
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] text-slate-500">Ya salieron</dt>
+                <dt className="text-xs text-slate-500">Ya salieron</dt>
                 <dd className="text-lg font-bold text-slate-900">
                   <CountUp value={summary.left} />
                 </dd>

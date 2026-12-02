@@ -163,7 +163,7 @@ export function PhotoDropzone({
         ) : (
           <div className="flex flex-col items-center gap-1 px-2 text-center text-slate-400">
             <ImagePlus className="h-6 w-6" />
-            <span className="text-[10px] leading-tight">Arrastrá o hacé click</span>
+            <span className="text-[11px] leading-tight">Arrastrá o hacé click</span>
           </div>
         )}
       </div>

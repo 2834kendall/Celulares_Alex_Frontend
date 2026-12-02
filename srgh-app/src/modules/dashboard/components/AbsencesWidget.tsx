@@ -45,7 +45,7 @@ export function AbsencesWidget({ summary, step }: { summary: AbsencesSummary; st
                   <span className="block truncate text-xs font-semibold text-slate-800">
                     {absence.nombre}
                   </span>
-                  <span className="block truncate text-[11px] text-slate-500">
+                  <span className="block truncate text-xs text-slate-500">
                     {absence.tipo}
                     {absence.esIntradia ? ' · parte del día' : ''}
                   </span>

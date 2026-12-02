@@ -174,7 +174,7 @@ export function AbsencesPanel({
                   <button
                     type="button"
                     onClick={addRange}
-                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-brand-600 outline-none transition hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold pointer-coarse:min-h-11 text-brand-600 outline-none transition hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
                   >
                     <Plus className="h-3 w-3" /> Agregar periodo
                   </button>
@@ -183,8 +183,8 @@ export function AbsencesPanel({
 
               <div className="space-y-2">
                 {form.ranges.map((range, index) => (
-                  <div key={index} className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1">
+                  <div key={index} className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[9rem] flex-1">
                       <label
                         className="mb-0.5 block text-[10px] text-slate-400"
                         htmlFor={`aus_fecha_inicio_${index}`}
@@ -200,7 +200,7 @@ export function AbsencesPanel({
                       />
                     </div>
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-[9rem] flex-1">
                       <label
                         className="mb-0.5 block text-[10px] text-slate-400"
                         htmlFor={`aus_fecha_fin_${index}`}

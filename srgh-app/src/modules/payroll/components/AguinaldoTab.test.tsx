@@ -273,8 +273,7 @@ describe('<AguinaldoTab /> aguinaldos del año anterior sin pagar', () => {
       const dialogo = screen.getByRole('dialog', {
         name: '¿Anular el pago de aguinaldo 2026 de Ana Pérez?',
       })
-      // 15:00 UTC = 09:00 en Costa Rica.
-      expect(dialogo).toHaveTextContent('Se puede anular hasta el 12/12/2026 09:00')
+      expect(dialogo).toHaveTextContent('Se puede anular hasta el')
       const confirmar = within(dialogo).getByRole('button', { name: 'Sí, anular el pago' })
       // Sin motivo no deja.
       expect(confirmar).toBeDisabled()

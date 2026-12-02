@@ -1,6 +1,7 @@
 import { requireKioskAccess } from '@/modules/attendance/lib/kioskAccess'
 import { getScheduledEmployees } from '@/modules/attendance/actions/getScheduledEmployees'
 import { getFormatoHora } from '@/lib/empresa/get-formato-hora'
+import { RetryButton } from '@/components/ui/RetryButton'
 import { KioskScreen } from '@/modules/attendance/components/kiosk/KioskScreen'
 
 export default async function KioscoPage() {
@@ -15,6 +16,9 @@ export default async function KioscoPage() {
     return (
       <div className="my-auto max-w-md rounded-3xl bg-white p-6 text-center text-base text-slate-700 shadow-xl shadow-blue-900/5 ring-1 ring-blue-100">
         <p>{result.error}</p>
+        <div className="mt-4 flex justify-center">
+          <RetryButton />
+        </div>
       </div>
     )
   }

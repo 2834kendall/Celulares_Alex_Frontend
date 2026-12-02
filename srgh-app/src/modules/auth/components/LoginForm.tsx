@@ -267,11 +267,13 @@ export function LoginForm() {
             ) : (
               <span />
             )}
+            {/* El relleno vertical agranda el area tocable sin mover el layout; el
+                subrayado animado queda en el span, pegado al texto. */}
             <Link
               href="/forgot-password"
-              className="auth-link text-xs font-semibold text-brand-700 transition-colors duration-200 hover:text-brand-800"
+              className="group -my-3.5 py-3.5 text-xs font-semibold text-brand-700 outline-none transition-colors duration-200 hover:text-brand-800 focus-visible:text-brand-800"
             >
-              ¿Olvidaste tu contraseña?
+              <span className="auth-link">¿Olvidaste tu contraseña?</span>
             </Link>
           </div>
         </div>

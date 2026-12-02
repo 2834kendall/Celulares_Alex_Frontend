@@ -681,7 +681,7 @@ function DayCell({
             disabled={isSaving}
             onClick={() => setNewTramoBranchId(freeBranches[0].id)}
             aria-label={`Agregar tramo para ${row.fullName} el ${dayLabel}`}
-            className="flex items-center justify-center gap-0.5 rounded-md py-0.5 text-[10px] font-semibold text-slate-400 opacity-0 outline-none transition hover:bg-slate-100 hover:text-slate-700 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 group-hover/day:opacity-100 pointer-coarse:opacity-100 disabled:cursor-not-allowed"
+            className="flex items-center justify-center gap-0.5 rounded-md py-0.5 pointer-coarse:min-h-11 pointer-coarse:text-xs text-[10px] font-semibold text-slate-400 opacity-0 outline-none transition hover:bg-slate-100 hover:text-slate-700 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 group-hover/day:opacity-100 pointer-coarse:opacity-100 disabled:cursor-not-allowed"
           >
             <Plus className="h-2.5 w-2.5" aria-hidden="true" /> Tramo
           </button>
