@@ -46,6 +46,10 @@ supabase/.temp/
 # scripts/setup-face-assets.mjs desde node_modules (predev/prebuild).
 /public/models/mediapipe-wasm/
 /public/models/ort/
+# SGRH-124: versiones por contenido (/models/v/<hash>/) y la version vigente.
+# Las genera scripts/setup-face-assets.mjs; nunca se versionan en git.
+/public/models/v/
+/.face-models.json
 
 # typescript
 *.tsbuildinfo

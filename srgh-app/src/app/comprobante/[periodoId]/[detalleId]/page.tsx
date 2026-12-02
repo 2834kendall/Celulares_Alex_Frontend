@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { requirePermission } from '@/lib/auth/require-permission'
 import { PERMISOS } from '@/lib/permissions/catalog'
@@ -9,6 +9,9 @@ import { getConceptos } from '@/modules/payroll/actions/getConceptos'
 import { formatCRC, formatDate, formatHoras, periodoLabel } from '@/modules/payroll/lib/format'
 import { armarContenidoComprobante } from '@/modules/payroll/lib/comprobanteContenido'
 import { PrintComprobanteButton } from '@/modules/payroll/components/PrintComprobanteButton'
+import { createClient } from '@/lib/supabase/server'
+import { TOQUE_AMPLIADO } from '@/components/ui/styles'
+import { periodoFusionadoEn } from '@/modules/payroll/lib/alcancePlanilla'
 
 interface ComprobantePageProps {
   params: Promise<{ periodoId: string; detalleId: string }>
@@ -25,7 +28,7 @@ function Linea({
 }) {
   return (
     <div
-      className={`flex items-center justify-between py-1.5 ${strong ? 'font-bold text-slate-900' : 'text-slate-600'}`}
+      className={`flex items-center justify-between gap-3 py-1.5 ${strong ? 'font-bold text-slate-900' : 'text-slate-600'}`}
     >
       <span className={strong ? '' : 'text-sm'}>{label}</span>
       <span className="tabular-nums">{value}</span>
@@ -56,12 +59,14 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
     getConceptos(),
   ])
 
-  if (!detailResult.ok) {
-    notFound()
-  }
-
-  const detalle = detailResult.data.detalles.find((d) => d.id === detalleId)
-  if (!detalle) {
+  // La fila conserva su id al fusionarse los periodos: un enlace viejo solo
+  // tiene mal el periodo. Se busca en qué periodo quedó y se redirige.
+  const detalle = detailResult.ok
+    ? detailResult.data.detalles.find((d) => d.id === detalleId)
+    : undefined
+  if (!detailResult.ok || !detalle) {
+    const actual = await periodoFusionadoEn(await createClient(), periodoId)
+    if (actual !== null) redirect(`/comprobante/${actual}/${detalleId}`)
     notFound()
   }
 
@@ -78,7 +83,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
       <div className="mb-4 flex items-center justify-between print:hidden">
         <Link
           href={`/payroll/${periodoId}`}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 outline-none transition hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+          className={`${TOQUE_AMPLIADO} inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 outline-none transition hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/60`}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver al periodo
@@ -93,9 +98,9 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:shadow-none">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 print:rounded-none print:border-0 print:shadow-none">
         <div className="border-b border-slate-100 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             {empresaNombre}
           </p>
           <h1 className="mt-1 text-lg font-extrabold tracking-tight text-slate-900">
@@ -111,14 +116,14 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 border-b border-slate-100 py-4 text-sm">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-b border-slate-100 py-4 text-sm">
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Empleado</p>
+            <p className="text-[11px] font-medium text-slate-500">Empleado</p>
             <p className="font-semibold text-slate-900">{detalle.empleadoNombre}</p>
             <p className="text-xs text-slate-500">{detalle.empleadoCedula}</p>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Periodo pagado</p>
+            <p className="text-[11px] font-medium text-slate-500">Periodo pagado</p>
             <p className="font-semibold text-slate-900">
               {formatDate(detailResult.data.fechaInicio)} — {formatDate(detailResult.data.fechaFin)}
             </p>
@@ -131,15 +136,15 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
           el empleado recibe un número y no tiene con qué comprobarlo. Son las
           mismas que calculó el periodo a partir de sus marcas de asistencia.
         */}
-        <div className="grid grid-cols-3 gap-4 border-b border-slate-100 py-4 text-sm">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 border-b border-slate-100 py-4 text-sm">
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Horas trabajadas</p>
+            <p className="text-[11px] font-medium text-slate-500">Horas trabajadas</p>
             <p className="font-semibold tabular-nums text-slate-900">
               {formatHoras(detalle.horasTrabajadas)} h
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Horas extra</p>
+            <p className="text-[11px] font-medium text-slate-500">Horas extra</p>
             <p className="font-semibold tabular-nums text-slate-900">
               {detalle.horasExtra > 0 ? `${formatHoras(detalle.horasExtra)} h` : '—'}
             </p>
@@ -149,7 +154,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
               en el bruto (auditoría 2, hallazgo 11).
             */}
             {detalle.horasExtra > 0 && (
-              <p className="mt-0.5 text-[10px] leading-tight text-slate-400">
+              <p className="mt-0.5 text-[11px] leading-tight text-slate-500">
                 {(detalle.montosPorConcepto.HORAS_EXTRA ?? 0) > 0
                   ? 'Pagadas desde el banco de horas: el monto va en ingresos.'
                   : 'En el banco de horas: no se pagan en este comprobante.'}
@@ -157,7 +162,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
             )}
           </div>
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Valor de la hora</p>
+            <p className="text-[11px] font-medium text-slate-500">Valor de la hora</p>
             <p className="font-semibold tabular-nums text-slate-900">
               {formatCRC(detalle.salarioPorHora)}
             </p>
@@ -165,7 +170,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
         </div>
 
         <div className="py-4">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Ingresos
           </p>
           {lineasIngreso.length === 0 ? (
@@ -182,7 +187,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
           <div className="my-2 border-t border-slate-100" />
           <Linea label="Salario bruto" value={formatCRC(detalle.salarioBruto)} strong />
 
-          <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Deducciones
           </p>
           {lineasDeduccion.length === 0 ? (
@@ -203,7 +208,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
             <>
               <Linea label="Subtotal" value={formatCRC(subtotal)} />
 
-              <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 Otros pagos
               </p>
               {lineasNoSalarial.map((l) => (
@@ -227,7 +232,7 @@ export default async function ComprobantePage({ params }: ComprobantePageProps) 
 
           {detalle.incapacidad && (
             <>
-              <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 {detalle.incapacidad.tipoNombre ?? 'Incapacidad'}
               </p>
               <Linea

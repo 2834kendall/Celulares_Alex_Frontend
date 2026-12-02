@@ -15,7 +15,7 @@ interface AnularPagoModalProps {
   que: string
   empleadoNombre: string
   monto: number
-  /** Hasta cuándo se puede anular (ISO). */
+  /** Fecha límite para anular (ISO). */
   hasta: string
   submitting: boolean
   onCancel: () => void
@@ -57,10 +57,9 @@ export function AnularPagoModal({
           ¿Anular el pago de {que} de {empleadoNombre}?
         </h3>
         <p className="mt-1 text-xs leading-5 text-slate-500">
-          Se anula el pago de {formatCRC(monto)}: vuelve a quedar sin pagar y su comprobante deja de
-          valer. No se borra: queda en el historial con tu nombre y el motivo. Después se puede
-          volver a pagar, con un comprobante nuevo. Se puede anular hasta el{' '}
-          {formatFechaHora(hasta)}.
+          Se anula el pago de {formatCRC(monto)}: vuelve a quedar sin pagar (se puede pagar de
+          nuevo, con un comprobante nuevo) y el comprobante anterior deja de valer. Queda en el
+          historial con tu nombre y el motivo. Se puede anular hasta el {formatFechaHora(hasta)}.
         </p>
         <p className="mt-2 text-xs leading-5 text-amber-800">
           Si la plata ya salió de la cuenta, anular no la devuelve: coordiná la devolución con el
@@ -82,9 +81,7 @@ export function AnularPagoModal({
             placeholder="Ej.: se pagó a la persona equivocada."
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-sm outline-none transition hover:border-slate-300 focus:border-brand-600 focus:ring-4 focus:ring-brand-600/10"
           />
-          <p className="mt-1 text-[11px] text-slate-400">
-            Al menos {LARGO_MINIMO_MOTIVO} caracteres.
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Al menos {LARGO_MINIMO_MOTIVO} caracteres.</p>
         </div>
 
         <div className="mt-4 flex items-center justify-end gap-2">
@@ -92,7 +89,7 @@ export function AnularPagoModal({
             type="button"
             onClick={() => guard.confirmLeave(onCancel)}
             disabled={submitting}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 pointer-coarse:min-h-11 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -100,7 +97,7 @@ export function AnularPagoModal({
             type="button"
             disabled={submitting || !valido}
             onClick={() => onConfirm(motivo.trim())}
-            className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pointer-coarse:min-h-11 flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-3 w-3 animate-spin" />}
             Sí, anular el pago

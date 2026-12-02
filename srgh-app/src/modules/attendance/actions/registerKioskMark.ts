@@ -16,12 +16,16 @@ import {
 import { findWorkableDayResult } from '@/modules/attendance/lib/workingDay'
 import {
   absenceBlocksMarkMessage,
+  bloquesDelDia,
+  breakAvailable,
   findApprovedAbsence,
   loadDayJourney,
   resolveKioskSucursalIds,
+  salidaDelBloqueActual,
 } from '@/modules/attendance/lib/dayJourney'
 import {
   allowedNextMarks,
+  describeBreakTaken,
   describeExitWindow,
   describeNoBreak,
   describeSequenceRejection,
@@ -75,7 +79,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   const parsed = kioskMarkSchema.safeParse(input)
 
   if (!parsed.success) {
-    return { ok: false, error: 'Datos de marca invalidos.', definitivo: true }
+    return { ok: false, error: 'Datos de marca inválidos.', definitivo: true }
   }
 
   const claims = await requireKioskAccess()
@@ -100,7 +104,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   const ticketSecret = process.env.FACE_TICKET_SECRET
 
   if (!ticketSecret) {
-    return { ok: false, error: 'El reconocimiento facial no esta configurado en el servidor.' }
+    return { ok: false, error: 'El reconocimiento facial no está configurado en el servidor.' }
   }
 
   // El ticket vence a los pocos minutos de emitido. Una marca en linea se
@@ -121,7 +125,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   if (!rostroVerificado) {
     return {
       ok: false,
-      error: 'No se pudo verificar tu rostro. Avisa al encargado para que registre tu marca.',
+      error: 'No se pudo verificar tu rostro. Avisá al encargado para que registre tu marca.',
       definitivo: true,
     }
   }
@@ -182,7 +186,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   if (!assignment) {
     return {
       ok: false,
-      error: 'No tienes turno asignado en esta sucursal para esta fecha.',
+      error: 'No tenés turno asignado en esta sucursal para esta fecha.',
       definitivo: true,
     }
   }
@@ -229,36 +233,56 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   //
   // Se mira el dia del EVENTO: una marca encolada ayer se valida contra lo
   // que se marco ayer.
-  const jornada = await loadDayJourney(admin, historial.lab_id, fechaEvento)
+  // Un dia de varios bloques (SGRH-110: un tramo por sucursal, o una
+  // plantilla con jornada partida) se marca bloque por bloque: entrada y
+  // salida en cada uno.
+  const delDia = await bloquesDelDia(admin, historial.lab_id, fechaEvento)
+
+  if (!delDia.ok) {
+    return { ok: false, error: 'No se pudo validar la secuencia de marcas.' }
+  }
+
+  const jornada = await loadDayJourney(admin, historial.lab_id, fechaEvento, delDia.bloques.length)
 
   if (!jornada.ok) {
     return { ok: false, error: 'No se pudo validar la secuencia de marcas.' }
   }
 
+  const salidaEsperada = salidaDelBloqueActual(
+    delDia.bloques,
+    jornada.salidas,
+    assignment.expectedEnd
+  )
+
   // Se mide contra la hora del EVENTO, para que una marca que estuvo en la
   // cola offline se juzgue por cuando se hizo y no por cuando se sincronizo.
   // El almuerzo no tiene ventana: se toma a cualquier hora (SGRH-95).
   const horaEvento = timeOfDay(fechaHora ?? nowInCostaRica())
-  const salidaAbierta = isExitWindowOpen(horaEvento, assignment.expectedEnd)
+  const salidaAbierta = isExitWindowOpen(horaEvento, salidaEsperada)
 
   // Una salida antes de tiempo casi siempre es un toque por error, y cierra
   // el dia: despues de marcarla no queda nada por marcar.
   if (tipo === 'salida' && !salidaAbierta) {
     return {
       ok: false,
-      error: describeExitWindow(assignment.expectedEnd!),
+      error: describeExitWindow(salidaEsperada!),
       definitivo: true,
     }
   }
 
   // Un horario sin receso no da derecho a tomarlo: el kiosco ni lo ofrece.
-  if (tipo === 'inicio_receso' && assignment.expectedBreakStart === null) {
+  // El receso es uno por dia (SGRH-120): vale el de cualquier tramo, y se
+  // puede marcar en cualquiera de las sucursales donde tiene turno.
+  if (tipo === 'inicio_receso' && !delDia.tieneReceso) {
     return { ok: false, error: describeNoBreak(), definitivo: true }
+  }
+  if (tipo === 'inicio_receso' && jornada.recesoTomado) {
+    return { ok: false, error: describeBreakTaken(), definitivo: true }
   }
 
   const permitidas = allowedNextMarks(jornada.journey, {
     exitWindowOpen: salidaAbierta,
-    breakScheduled: assignment.expectedBreakStart !== null,
+    breakScheduled: breakAvailable(delDia.tieneReceso, jornada.recesoTomado),
   })
 
   if (!permitidas.includes(tipo)) {
@@ -292,7 +316,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   // de lo contrario el resumen mensual la lee como una tardanza inventada.
   const observaciones = [
     fechaHora && (!operationId || parsed.data.sincronizada)
-      ? 'Marca sincronizada desde la cola offline: la hora es la del evento, no la de sincronizacion.'
+      ? 'Marca sincronizada desde la cola offline: la hora es la del evento, no la de sincronización.'
       : null,
   ].filter((o): o is string => o !== null)
 
@@ -320,7 +344,7 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
   }
 
   if (saved === 'stale')
-    return { ok: false, error: 'Tus marcas cambiaron mientras se guardaba. Intenta de nuevo.' }
+    return { ok: false, error: 'Tus marcas cambiaron mientras se guardaba. Intentá de nuevo.' }
   if (saved !== 'inserted' && saved !== 'duplicate') {
     return { ok: false, error: 'No se pudo validar la marca.', definitivo: true }
   }

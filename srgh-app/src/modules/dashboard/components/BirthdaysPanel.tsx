@@ -20,7 +20,6 @@ import { CARD } from '@/components/ui/styles'
 import { cn } from '@/lib/utils/cn'
 import { BirthdayCake } from '@/modules/dashboard/components/BirthdayCake'
 import { ConfettiBurst } from '@/modules/dashboard/components/ConfettiBurst'
-import { CountUp } from '@/modules/dashboard/components/CountUp'
 import {
   MONTHS_LONG,
   MONTHS_SHORT,
@@ -79,7 +78,6 @@ export function BirthdaysPanel({
   const [month, setMonth] = useState(todayMonth)
   const [showAll, setShowAll] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [congratulated, setCongratulated] = useState<ReadonlySet<number>>(new Set())
   const [copiedId, setCopiedId] = useState<number | null>(null)
   const [burst, setBurst] = useState(0)
   const [party, setParty] = useState(false)
@@ -143,19 +141,15 @@ export function BirthdaysPanel({
     partyTimeout.current = setTimeout(() => setParty(false), PARTY_MS)
   }
 
-  function congratulate(id: number) {
-    setCongratulated((current) => new Set(current).add(id))
-    celebrate()
-  }
-
   function copyMessage(birthday: UpcomingBirthday) {
-    const message = `¡Feliz cumpleaños, ${firstName(birthday.nombre)}! Que tengas un gran día.`
+    const message = `¡Feliz cumpleaños, ${firstName(birthday.nombre)}! Que tengás un gran día.`
     /* Clipboard needs a secure context and can be denied: the button simply
        does not confirm in that case. */
     void navigator.clipboard
       ?.writeText(message)
       .then(() => {
         setCopiedId(birthday.id)
+        celebrate()
         if (copiedTimeout.current) clearTimeout(copiedTimeout.current)
         copiedTimeout.current = setTimeout(() => setCopiedId(null), COPIED_MS)
       })
@@ -209,7 +203,7 @@ export function BirthdaysPanel({
                   setOpenId(null)
                 }}
                 className={cn(
-                  'relative rounded-lg px-3.5 py-1.5 transition-colors duration-200 pointer-coarse:min-h-10',
+                  'relative rounded-lg px-3.5 py-1.5 transition-colors duration-200 pointer-coarse:min-h-11',
                   view === key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'
                 )}
               >
@@ -225,7 +219,7 @@ export function BirthdaysPanel({
             onClick={toggleExpanded}
             aria-expanded={expanded}
             className={cn(
-              'group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 transition duration-200 hover:bg-brand-50 active:scale-95 pointer-coarse:min-h-10',
+              'group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 transition duration-200 hover:bg-brand-50 active:scale-95 pointer-coarse:min-h-11',
               !expanded && 'ml-auto'
             )}
           >
@@ -379,7 +373,6 @@ export function BirthdaysPanel({
                   {rows.map((birthday, index) => {
                     const isOpen = openId === birthday.id
                     const isToday = birthday.daysUntil === 0
-                    const wasCongratulated = congratulated.has(birthday.id)
                     const closeness =
                       1 - Math.min(birthday.daysUntil, RING_WINDOW_DAYS) / RING_WINDOW_DAYS
 
@@ -461,13 +454,12 @@ export function BirthdaysPanel({
                                     : 'bg-slate-100 text-slate-600'
                               )}
                             >
-                              {birthday.daysUntil > 1 ? (
-                                <>
-                                  en <CountUp value={birthday.daysUntil} /> días
-                                </>
-                              ) : (
-                                countdownLabel(birthday.daysUntil)
-                              )}
+                              {/* Sin CountUp: una cuenta regresiva no es una
+                                  magnitud que crezca. Mientras animaba, la
+                                  tarjeta decia "en 232 dias" y la de
+                                  aniversarios, que nunca animo, "en 233" para
+                                  el mismo dia (QA, SGRH-115). */}
+                              {countdownLabel(birthday.daysUntil)}
                             </span>
 
                             <ChevronDown
@@ -491,38 +483,17 @@ export function BirthdaysPanel({
                                 <button
                                   type="button"
                                   tabIndex={isOpen ? 0 : -1}
-                                  onClick={() => congratulate(birthday.id)}
+                                  onClick={() => copyMessage(birthday)}
                                   className={cn(
-                                    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition duration-200 active:scale-95 pointer-coarse:min-h-10',
-                                    wasCongratulated
+                                    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition duration-200 active:scale-95 pointer-coarse:min-h-11',
+                                    copiedId === birthday.id
                                       ? 'bg-emerald-50 text-emerald-700'
                                       : 'bg-brand-700 text-white hover:-translate-y-0.5 hover:bg-brand-800'
                                   )}
                                 >
-                                  {wasCongratulated ? (
-                                    <>
-                                      <Check className="dash-pop h-3.5 w-3.5" aria-hidden="true" />
-                                      Felicitado
-                                    </>
-                                  ) : (
-                                    <>
-                                      <PartyPopper className="h-3.5 w-3.5" aria-hidden="true" />
-                                      Felicitar
-                                    </>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  tabIndex={isOpen ? 0 : -1}
-                                  onClick={() => copyMessage(birthday)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-50 active:scale-95 pointer-coarse:min-h-10"
-                                >
                                   {copiedId === birthday.id ? (
                                     <>
-                                      <Check
-                                        className="dash-pop h-3.5 w-3.5 text-emerald-600"
-                                        aria-hidden="true"
-                                      />
+                                      <Check className="dash-pop h-3.5 w-3.5" aria-hidden="true" />
                                       Copiado
                                     </>
                                   ) : (
@@ -536,7 +507,7 @@ export function BirthdaysPanel({
                                   <Link
                                     href={`/employees/${birthday.id}`}
                                     tabIndex={isOpen ? 0 : -1}
-                                    className="group/link inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-50 active:scale-95 pointer-coarse:min-h-10"
+                                    className="group/link inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-50 active:scale-95 pointer-coarse:min-h-11"
                                   >
                                     <UserRound
                                       className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:scale-110"

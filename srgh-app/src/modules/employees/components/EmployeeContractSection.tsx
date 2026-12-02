@@ -21,6 +21,10 @@ interface EmployeeContractSectionProps {
    * RLS las oculta y todo contrato cerrado parecería "pendiente de liquidar".
    */
   veLiquidaciones: boolean
+  /** NOMINA_READ: habilita mostrar salario base y salario real. */
+  veSalarios?: boolean
+  /** Tiene un contrato vigente en otra sucursal oculta por RLS. */
+  contratoVigenteOtraSucursal?: boolean
   /** Los botones (EmployeeContractActions), a la derecha del título de la tarjeta. */
   acciones?: React.ReactNode
 }
@@ -33,6 +37,8 @@ interface EmployeeContractSectionProps {
 export function EmployeeContractSection({
   contratos,
   veLiquidaciones,
+  veSalarios = true,
+  contratoVigenteOtraSucursal = false,
   acciones,
 }: EmployeeContractSectionProps) {
   const { vigente, cerrados, ultimo, programada, pendienteDeLiquidar } =
@@ -58,8 +64,14 @@ export function EmployeeContractSection({
               <InfoItem label="Tipo de contrato" value={vigente.tipo_contrato_nombre} />
               <InfoItem label="Jornada" value={vigente.tipo_jornada_nombre} />
               <InfoItem label="Inicio del contrato" value={formatDate(vigente.lab_fecha_inicio)} />
-              <InfoItem label="Salario base" value={formatCRC(vigente.lab_salario_base)} />
-              <InfoItem label="Salario real" value={formatCRC(vigente.lab_salario_real)} />
+              {veSalarios &&
+                vigente.lab_salario_base !== null &&
+                vigente.lab_salario_real !== null && (
+                  <>
+                    <InfoItem label="Salario base" value={formatCRC(vigente.lab_salario_base)} />
+                    <InfoItem label="Salario real" value={formatCRC(vigente.lab_salario_real)} />
+                  </>
+                )}
             </dl>
           </div>
         ) : pendienteDeLiquidar && ultimo && veLiquidaciones ? (
@@ -70,6 +82,11 @@ export function EmployeeContractSection({
               {ultimo.motivo_salida_nombre ? ` (${ultimo.motivo_salida_nombre})` : ''} · pendiente
               de liquidar.
             </p>
+          </div>
+        ) : contratoVigenteOtraSucursal ? (
+          <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            <Briefcase className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <p>Este empleado tiene un contrato vigente en otra sucursal.</p>
           </div>
         ) : (
           <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -83,38 +100,64 @@ export function EmployeeContractSection({
           aparece, en vez de ocupar espacio con una tabla vacía. */}
       {cerrados.length > 0 && (
         <SectionCard title="Historial de contrataciones">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-xs">
-              <thead className={TABLE_HEAD}>
-                <tr>
-                  <th className={TABLE_TH}>Puesto</th>
-                  <th className={TABLE_TH}>Sucursal</th>
-                  <th className={TABLE_TH}>Desde</th>
-                  <th className={TABLE_TH}>Hasta</th>
-                  <th className={TABLE_TH}>Motivo de salida</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cerrados.map((c) => (
-                  <tr key={c.lab_id} className={TABLE_ROW}>
-                    <td className={TABLE_TD_STRONG}>{c.puesto_nombre}</td>
-                    <td className={TABLE_TD}>{c.sucursal_nombre}</td>
-                    <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_inicio)}</td>
-                    <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_fin)}</td>
-                    <td className={TABLE_TD}>
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        {c.motivo_salida_nombre ?? '—'}
-                        {veLiquidaciones && !c.liquidado && (
-                          <Badge tone="amber" size="xs">
-                            Pendiente de liquidar
-                          </Badge>
-                        )}
-                      </span>
-                    </td>
+          <div className="@container">
+            {/* En angosto cada contrato es una tarjeta: la tabla de cinco
+                columnas obligaba a deslizar de lado para leer una fila. */}
+            <ul className="space-y-2 @2xl:hidden">
+              {cerrados.map((c) => (
+                <li
+                  key={c.lab_id}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs"
+                >
+                  <p className="text-sm font-semibold text-slate-900">{c.puesto_nombre}</p>
+                  <p className="text-slate-600">{c.sucursal_nombre}</p>
+                  <p className="mt-1 tabular-nums text-slate-600">
+                    {formatDate(c.lab_fecha_inicio)} – {formatDate(c.lab_fecha_fin)}
+                  </p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-slate-600">
+                    {c.motivo_salida_nombre ?? '—'}
+                    {veLiquidaciones && !c.liquidado && (
+                      <Badge tone="amber" size="xs">
+                        Pendiente de liquidar
+                      </Badge>
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto @2xl:block">
+              <table className="w-full min-w-[40rem] text-xs">
+                <thead className={TABLE_HEAD}>
+                  <tr>
+                    <th className={TABLE_TH}>Puesto</th>
+                    <th className={TABLE_TH}>Sucursal</th>
+                    <th className={TABLE_TH}>Desde</th>
+                    <th className={TABLE_TH}>Hasta</th>
+                    <th className={TABLE_TH}>Motivo de salida</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {cerrados.map((c) => (
+                    <tr key={c.lab_id} className={TABLE_ROW}>
+                      <td className={TABLE_TD_STRONG}>{c.puesto_nombre}</td>
+                      <td className={TABLE_TD}>{c.sucursal_nombre}</td>
+                      <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_inicio)}</td>
+                      <td className={TABLE_TD_NUM}>{formatDate(c.lab_fecha_fin)}</td>
+                      <td className={TABLE_TD}>
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          {c.motivo_salida_nombre ?? '—'}
+                          {veLiquidaciones && !c.liquidado && (
+                            <Badge tone="amber" size="xs">
+                              Pendiente de liquidar
+                            </Badge>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </SectionCard>
       )}

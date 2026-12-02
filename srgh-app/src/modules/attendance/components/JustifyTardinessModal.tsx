@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { justifyTardiness } from '@/modules/attendance/actions/justifyTardiness'
+import type { TardinessKind } from '@/modules/attendance/actions/getMonthlyAttendanceSummary'
 import { justifyTardinessSchema } from '@/modules/attendance/types'
 import { formatMinutes } from '@/modules/attendance/lib/time'
 import { FIELD_ERROR, INPUT, LABEL, SPINNER } from '@/components/ui/styles'
@@ -21,8 +22,8 @@ interface JustifyTardinessModalProps {
   dateISO: string
   /** Nombre del tipo de tardia del catalogo, ej. "Tardia grave". */
   tipoNombre: string
-  /** Que marca llego tarde: la entrada o el regreso del almuerzo. */
-  kind: 'entrada' | 'almuerzo'
+  /** Que marca llego tarde: la entrada, el regreso del almuerzo o el segundo bloque. */
+  kind: TardinessKind
   diffMinutes: number
   /** Ya estaba justificada: el modal pasa a ofrecer retirarla. */
   isJustified: boolean
@@ -30,6 +31,13 @@ interface JustifyTardinessModalProps {
   currentJustification: string | null
   onClose: () => void
   onSuccess?: () => void
+}
+
+/** Cierra la frase "<tipo> de N min ..." segun que marca llego tarde. */
+const KIND_PHRASE: Record<TardinessKind, string> = {
+  entrada: ' al entrar',
+  almuerzo: ' al volver del almuerzo',
+  segundo_bloque: ' al entrar al segundo bloque',
 }
 
 function formatDay(dateISO: string) {
@@ -83,7 +91,7 @@ export function JustifyTardinessModal({
     })
 
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Datos invalidos.')
+      setError(parsed.error.issues[0]?.message ?? 'Datos inválidos.')
       return
     }
 
@@ -96,7 +104,7 @@ export function JustifyTardinessModal({
       return
     }
 
-    toast.success(justificada ? 'Tardanza justificada.' : 'Justificacion retirada.')
+    toast.success(justificada ? 'Tardanza justificada.' : 'Justificación retirada.')
     guard.acceptChanges()
     onSuccess?.()
     onClose()
@@ -128,8 +136,8 @@ export function JustifyTardinessModal({
         <p className="text-sm text-slate-600">
           {tipoNombre} de{' '}
           <span className="font-semibold tabular-nums">{formatMinutes(diffMinutes)}</span>
-          {kind === 'almuerzo' ? ' al volver del almuerzo' : ' al entrar'}. Justificarla la deja
-          visible en el reporte, pero deja de contar para el mes.
+          {KIND_PHRASE[kind]}. Justificarla la deja visible en el reporte, pero deja de contar para
+          el mes.
         </p>
 
         <div>
@@ -143,7 +151,7 @@ export function JustifyTardinessModal({
             onChange={(e) => setMotivo(e.target.value)}
             disabled={isSaving}
             aria-invalid={!!error}
-            placeholder="Ej. el sistema estaba caido y no pudo marcar, ya estaba en tienda."
+            placeholder="Ej. el sistema estaba caído y no pudo marcar, ya estaba en tienda."
             className={INPUT}
           />
           {error && <p className={FIELD_ERROR}>{error}</p>}
@@ -170,7 +178,7 @@ export function JustifyTardinessModal({
             disabled={isSaving}
             onClick={() => void submit(false)}
           >
-            Retirar justificacion
+            Retirar justificación
           </Button>
         )}
       </form>

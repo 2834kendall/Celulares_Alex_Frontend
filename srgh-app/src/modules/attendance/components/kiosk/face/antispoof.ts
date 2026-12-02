@@ -1,3 +1,6 @@
+import { FACE_MODELS_BASE } from './modelPaths'
+import { warmUp } from './warmUp'
+
 /**
  * Anti-spoofing por ANALISIS DE MATERIAL (MiniFASNetV2 sobre onnxruntime-web).
  *
@@ -38,8 +41,9 @@
  * Margenes medidos con esa convencion: imagen real 0.999, foto de foto 0.011.
  */
 
-const MODEL_URL = '/models/antispoof/minifasnet_v2.onnx'
-const WASM_PATH = '/models/ort/'
+const MODEL_URL = `${FACE_MODELS_BASE}/antispoof/minifasnet_v2.onnx`
+// Con barra final: onnxruntime-web concatena el nombre del .wasm tal cual.
+const WASM_PATH = `${FACE_MODELS_BASE}/ort/`
 
 /** Lado (px) de la entrada del modelo. */
 export const ANTISPOOF_INPUT = 80
@@ -237,7 +241,21 @@ function getOrt(): Promise<OrtModule> {
 function getSession(): Promise<Session> {
   if (!sessionPromise) {
     sessionPromise = getOrt()
-      .then((ort) => ort.InferenceSession.create(MODEL_URL))
+      .then(async (ort) => {
+        const session = await ort.InferenceSession.create(MODEL_URL)
+        // Ver warmUp.ts: la primera corrida prepara el motor y trababa el
+        // video durante la prueba de vida.
+        await warmUp(() =>
+          session.run({
+            [session.inputNames[0]]: new ort.Tensor(
+              'float32',
+              new Float32Array(3 * ANTISPOOF_INPUT * ANTISPOOF_INPUT),
+              [1, 3, ANTISPOOF_INPUT, ANTISPOOF_INPUT]
+            ),
+          })
+        )
+        return session
+      })
       .catch((err) => {
         sessionPromise = null
         throw err

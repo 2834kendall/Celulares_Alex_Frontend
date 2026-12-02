@@ -1,9 +1,11 @@
 'use client'
 
+import type { KeyboardEvent } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { useConfirmLeave } from '@/hooks/useUnsavedChanges'
+import { useScrollOverflow } from '@/hooks/useScrollOverflow'
 
 export interface TabDefinition<T extends string> {
   id: T
@@ -32,16 +34,25 @@ interface TabsProps<T extends string> {
    * ocultar una seccion por permisos.
    */
   tabs: TabDefinition<T>[]
+  /**
+   * En pantallas angostas, pestañas solo con texto y etiqueta corta: el ícono
+   * y la etiqueta completa aparecen recién desde `@md` (448 px). Para barras
+   * de 4 pestañas que no entran en celulares medianos (412–430 px) si se
+   * activan los 4 íconos y nombres completos ya en `@sm` (el perfil del
+   * empleado con Rostro, SGRH-117 / SGRH-118). Opcional para no cambiar las
+   * barras de 2–3 pestañas que ya entran en `@sm`.
+   */
+  textOnlyWhenNarrow?: boolean
 }
 
 // Las pestañas tambien responden al toque: sin eso eran el unico control de
 // la app que no acusaba recibo, y en tactil —donde no hay hover— el usuario
 // se queda sin ninguna señal hasta que la pagina termina de navegar.
 const TAB_BUTTON =
-  'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition outline-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2'
+  'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold pointer-coarse:min-h-11 transition outline-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2'
 
 const STANDALONE_BUTTON =
-  'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:shadow-md active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2'
+  'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white pointer-coarse:min-h-11 shadow-sm outline-none transition hover:shadow-md active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2'
 
 /**
  * Pestanas sincronizadas con el query param `?tab=`.
@@ -53,11 +64,17 @@ const STANDALONE_BUTTON =
  * La URL es la unica fuente de verdad del tab activo: no hay estado local que
  * pueda desincronizarse al navegar hacia atras.
  */
-export function Tabs<T extends string>({ idPrefix, ariaLabel, tabs }: TabsProps<T>) {
+export function Tabs<T extends string>({
+  idPrefix,
+  ariaLabel,
+  tabs,
+  textOnlyWhenNarrow = false,
+}: TabsProps<T>) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const confirmLeave = useConfirmLeave()
+  const { attach: attachList, style: listFadeStyle } = useScrollOverflow<HTMLDivElement>()
 
   const defaultTab = tabs[0]
 
@@ -84,6 +101,27 @@ export function Tabs<T extends string>({ idPrefix, ariaLabel, tabs }: TabsProps<
   const grouped = tabs.filter((tab) => !tab.standalone)
   const standalone = tabs.filter((tab) => tab.standalone)
 
+  // Teclado del patron WAI-ARIA: flechas, Inicio y Fin mueven el foco entre
+  // pestañas (con tabIndex rotativo, solo la activa entra por Tab).
+  function moveWithArrows(event: KeyboardEvent<HTMLDivElement>) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    )
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (current === -1) return
+    event.preventDefault()
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next].focus()
+    buttons[next].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
   function renderTab(tab: TabDefinition<T>) {
     const { id, label, icon: Icon } = tab
     const active = activeTab.id === id
@@ -96,12 +134,15 @@ export function Tabs<T extends string>({ idPrefix, ariaLabel, tabs }: TabsProps<
         id={`${idPrefix}-tab-${id}`}
         aria-selected={active}
         aria-controls={`${idPrefix}-tabpanel-${id}`}
+        tabIndex={tab.standalone || active ? 0 : -1}
         onClick={() => setActiveTab(id)}
         className={
           tab.standalone
             ? cn(
                 STANDALONE_BUTTON,
-                active ? 'bg-brand-700 ring-2 ring-brand-700/30' : 'bg-brand-600 hover:bg-brand-700'
+                active
+                  ? 'bg-brand-action-hover ring-2 ring-brand-700/30'
+                  : 'bg-brand-action hover:bg-brand-action-hover'
               )
             : cn(
                 TAB_BUTTON,
@@ -116,15 +157,20 @@ export function Tabs<T extends string>({ idPrefix, ariaLabel, tabs }: TabsProps<
         ) : (
           <span
             className={cn(
-              'flex h-5 w-5 items-center justify-center rounded-full transition',
+              'h-5 w-5 items-center justify-center rounded-full transition',
+              textOnlyWhenNarrow ? 'hidden @md:flex' : 'flex',
               active ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-500'
             )}
           >
             <Icon className="h-3 w-3" aria-hidden="true" />
           </span>
         )}
-        <span className="@sm:hidden">{tab.shortLabel ?? label}</span>
-        <span className="hidden @sm:inline">{label}</span>
+        <span className={textOnlyWhenNarrow ? '@md:hidden' : '@sm:hidden'}>
+          {tab.shortLabel ?? label}
+        </span>
+        <span className={textOnlyWhenNarrow ? 'hidden @md:inline' : 'hidden @sm:inline'}>
+          {label}
+        </span>
       </button>
     )
   }
@@ -143,8 +189,11 @@ export function Tabs<T extends string>({ idPrefix, ariaLabel, tabs }: TabsProps<
       */}
       <div className="flex flex-col items-center gap-2 @sm:flex-row @sm:flex-wrap @sm:items-center">
         <div
+          ref={attachList}
           role="tablist"
           aria-label={ariaLabel}
+          style={listFadeStyle}
+          onKeyDown={moveWithArrows}
           // Una sola fila SIEMPRE, y si no caben se desliza de lado. Al
           // envolver, la segunda fila quedaba con una sola pestaña centrada
           // bajo las otras dos y se leia como un error de maquetado. El

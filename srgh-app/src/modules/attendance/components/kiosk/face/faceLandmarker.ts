@@ -1,4 +1,6 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision'
+import { FACE_MODELS_BASE } from './modelPaths'
+import { blankCanvas, warmUp } from './warmUp'
 
 /**
  * Carga perezosa y unica del Face Landmarker de MediaPipe. Los assets se
@@ -11,10 +13,14 @@ import type { FaceLandmarker } from '@mediapipe/tasks-vision'
  * (antispoof.ts).
  */
 
-const WASM_PATH = '/models/mediapipe-wasm'
-const MODEL_PATH = '/models/face_landmarker.task'
+const WASM_PATH = `${FACE_MODELS_BASE}/mediapipe-wasm`
+const MODEL_PATH = `${FACE_MODELS_BASE}/face_landmarker.task`
 
-let landmarkerPromise: Promise<FaceLandmarker> | null = null
+/**
+ * El kiosco y el registro comparten la instancia de dos rostros para que
+ * precargar el modelo no duplique el trabajo ni el uso de memoria.
+ */
+const landmarkerPromises = new Map<number, Promise<FaceLandmarker>>()
 let infoLogsSilenced = false
 
 /**
@@ -39,7 +45,8 @@ function silenceMediapipeInfoLogs() {
   }
 }
 
-export function getFaceLandmarker(): Promise<FaceLandmarker> {
+export function getFaceLandmarker(maxFaces = 1): Promise<FaceLandmarker> {
+  let landmarkerPromise = landmarkerPromises.get(maxFaces)
   if (!landmarkerPromise) {
     silenceMediapipeInfoLogs()
     landmarkerPromise = (async () => {
@@ -53,22 +60,41 @@ export function getFaceLandmarker(): Promise<FaceLandmarker> {
         FaceLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: MODEL_PATH, delegate },
           runningMode: 'VIDEO',
-          numFaces: 1,
+          numFaces: maxFaces,
           outputFaceBlendshapes: false,
         })
+      let detector: FaceLandmarker
       try {
-        return await create('GPU')
+        detector = await create('GPU')
       } catch {
         // Some devices block hardware acceleration. Keep the same model and
         // capture policy, using MediaPipe's WASM CPU delegate instead.
-        return create('CPU')
+        detector = await create('CPU')
       }
+      // Ver warmUp.ts: el primer detectForVideo compila y bloquea segundos.
+      // Timestamp 1: el loop despues usa performance.now(), siempre mayor.
+      await warmUp(() => detector.detectForVideo(blankCanvas(), 1))
+      return detector
     })().catch((err) => {
       // Si fallo la carga (assets ausentes, WebGL bloqueado), el siguiente
       // intento debe poder reintentar en vez de heredar la promesa rota.
-      landmarkerPromise = null
+      if (landmarkerPromises.get(maxFaces) === landmarkerPromise) {
+        landmarkerPromises.delete(maxFaces)
+      }
       throw err
     })
+    landmarkerPromises.set(maxFaces, landmarkerPromise)
   }
   return landmarkerPromise
+}
+
+export async function discardFaceLandmarker(maxFaces: number): Promise<void> {
+  const pending = landmarkerPromises.get(maxFaces)
+  landmarkerPromises.delete(maxFaces)
+  try {
+    const detector = await pending
+    detector?.close()
+  } catch {
+    // El siguiente intento debe poder cargar otro detector aunque falle el cierre.
+  }
 }

@@ -38,7 +38,7 @@ describe('<ResetPasswordForm />', () => {
   it('funciona sin email (solo omite la mención)', () => {
     render(<ResetPasswordForm email="" />)
 
-    expect(screen.getByText(/elija la contraseña nueva/i)).toBeInTheDocument()
+    expect(screen.getByText(/elegí la contraseña nueva/i)).toBeInTheDocument()
   })
 
   it('valida la coincidencia antes de llamar la action', async () => {
@@ -152,7 +152,7 @@ describe('<ResetPasswordForm />', () => {
   it('muestra el error del servidor sin navegar', async () => {
     mockResetPassword.mockResolvedValue({
       ok: false,
-      error: 'El enlace de recuperación expiró. Solicite uno nuevo desde la pantalla de acceso.',
+      error: 'El enlace de recuperación expiró. Pedí uno nuevo desde la pantalla de acceso.',
     })
     render(<ResetPasswordForm email="ana@empresa.com" />)
 
@@ -169,7 +169,7 @@ describe('<ResetPasswordForm />', () => {
     await fillPasswords('Secreto1234!', 'Secreto1234!')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /No se pudo conectar con el servicio de autenticacion/
+      /No se pudo conectar con el servicio de autenticación/
     )
   })
 
@@ -191,6 +191,12 @@ describe('<ResetPasswordForm />', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'))
   })
 
+  it('aplica la paleta de marca del sistema (.login-screen)', () => {
+    const { container } = render(<ResetPasswordForm email="ana@empresa.com" />)
+
+    expect(container.querySelector('main')).toHaveClass('login-screen')
+  })
+
   it('permite mostrar y ocultar la contraseña', async () => {
     render(<ResetPasswordForm email="ana@empresa.com" />)
     const user = userEvent.setup()
@@ -198,10 +204,10 @@ describe('<ResetPasswordForm />', () => {
 
     expect(password).toHaveAttribute('type', 'password')
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
     expect(password).toHaveAttribute('type', 'text')
 
-    await user.click(screen.getByRole('button', { name: 'Ocultar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(password).toHaveAttribute('type', 'password')
   })
 })

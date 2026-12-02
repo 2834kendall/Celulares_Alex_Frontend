@@ -142,7 +142,7 @@ export function LoginForm() {
       router.replace(result.destination)
     } catch {
       setServerError(
-        'No se pudo conectar con el servicio de autenticacion. Revise la conexion e intente de nuevo.'
+        'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.'
       )
       setErrorPulse(true)
     }
@@ -184,14 +184,18 @@ export function LoginForm() {
       >
         <div className="login-enter" style={enterStep(1)}>
           <label className={AUTH_FIELD_LABEL} htmlFor="email-input">
-            Correo Electronico
+            Correo o usuario
           </label>
           <div className="group relative">
             <Mail className={AUTH_FIELD_ICON} />
+            {/* type="text" y no "email": los kioscos entran con un usuario sin @
+                (SGRH-111), y el navegador rechazaría el formulario. */}
             <input
-              type="email"
+              type="text"
               id="email-input"
-              autoComplete="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               disabled={isSubmitting}
               data-rejected={rejected}
               aria-invalid={!!errors.email}
@@ -206,7 +210,7 @@ export function LoginForm() {
                 setFocusedField(null)
               }}
               className={cn(INPUT, AUTH_INPUT)}
-              placeholder="correo@sucursal.com"
+              placeholder="correo@sucursal.com o usuario"
             />
           </div>
           {errors.email && <p className={FIELD_ERROR}>{errors.email.message}</p>}
@@ -214,7 +218,7 @@ export function LoginForm() {
 
         <div className="login-enter" style={enterStep(2)}>
           <label className={AUTH_FIELD_LABEL} htmlFor="pass-input">
-            Contrasena
+            Contraseña
           </label>
           <div className="group relative">
             <LockKeyhole className={AUTH_FIELD_ICON} />
@@ -243,7 +247,7 @@ export function LoginForm() {
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               disabled={isSubmitting}
-              aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               className="group/eye absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 transition-colors duration-200 hover:text-brand-600 disabled:cursor-not-allowed"
             >
               <span
@@ -263,11 +267,13 @@ export function LoginForm() {
             ) : (
               <span />
             )}
+            {/* El relleno vertical agranda el area tocable sin mover el layout; el
+                subrayado animado queda en el span, pegado al texto. */}
             <Link
               href="/forgot-password"
-              className="auth-link text-xs font-semibold text-brand-700 transition-colors duration-200 hover:text-brand-800"
+              className="group -my-3.5 py-3.5 text-xs font-semibold text-brand-700 outline-none transition-colors duration-200 hover:text-brand-800 focus-visible:text-brand-800"
             >
-              ¿Olvidó su contraseña?
+              <span className="auth-link">¿Olvidaste tu contraseña?</span>
             </Link>
           </div>
         </div>
@@ -290,7 +296,7 @@ export function LoginForm() {
               </>
             ) : (
               <>
-                Iniciar sesion
+                Iniciar sesión
                 <ArrowRight className="auth-submit-arrow h-4 w-4" />
               </>
             )}

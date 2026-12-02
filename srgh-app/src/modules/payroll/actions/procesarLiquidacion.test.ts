@@ -78,12 +78,55 @@ const GUARDADA = { data: 100, error: null }
 
 type Respuesta = { data: unknown; error: unknown }
 
+function extraerSalariosDeHistorial(histResponse: Respuesta | Respuesta[] | undefined): Respuesta {
+  const resp = Array.isArray(histResponse) ? histResponse[0] : histResponse
+  const row = resp?.data as
+    | {
+        lab_id?: number
+        lab_salario_base?: number | null
+        lab_salario_real?: number | null
+        sgrh_empleados?: {
+          sgrh_historial_laboral?: Array<{
+            lab_id?: number
+            lab_salario_base?: number | null
+            lab_salario_real?: number | null
+          }> | null
+        } | null
+      }
+    | null
+    | undefined
+  const map = new Map<
+    number,
+    { lab_id: number; lab_salario_base: number; lab_salario_real: number }
+  >()
+  if (row && typeof row.lab_id === 'number') {
+    map.set(row.lab_id, {
+      lab_id: row.lab_id,
+      lab_salario_base: row.lab_salario_base ?? 0,
+      lab_salario_real: row.lab_salario_real ?? 0,
+    })
+  }
+  for (const c of row?.sgrh_empleados?.sgrh_historial_laboral ?? []) {
+    if (typeof c.lab_id === 'number') {
+      map.set(c.lab_id, {
+        lab_id: c.lab_id,
+        lab_salario_base: c.lab_salario_base ?? 0,
+        lab_salario_real: c.lab_salario_real ?? 0,
+      })
+    }
+  }
+  return { data: [...map.values()], error: null }
+}
+
 function mockSupabase(
   responses: Record<string, Respuesta | Respuesta[]>,
   registrarLiquidacion: Respuesta = GUARDADA
 ) {
   const client = createSupabaseClientMock(responses, {
-    rpcResponses: { registrar_liquidacion: registrarLiquidacion },
+    rpcResponses: {
+      registrar_liquidacion: registrarLiquidacion,
+      obtener_salarios_historial: extraerSalariosDeHistorial(responses.sgrh_historial_laboral),
+    },
   })
   mockCreateClient.mockResolvedValue(client as unknown as Awaited<ReturnType<typeof createClient>>)
   return client
@@ -429,6 +472,192 @@ describe('procesarLiquidacion (server action)', () => {
     expect(llamadaRpc(client)).toBeUndefined()
   })
 
+  // Traslado en el MISMO contrato (editar_contrato): el contrato ya es de la
+  // sucursal 2, pero quincenas de antes quedaron en la 1, que esta cuenta no
+  // ve. El promedio saldría de menos: no se liquida.
+  it('usuario de sucursal: no liquida si hay quincenas del contrato en otra sucursal', async () => {
+    mockRequirePermission.mockResolvedValue({
+      app_metadata: {
+        permisos: ['NOMINA_WRITE', 'HISTORIAL_WRITE', 'AUSENCIAS_READ'],
+        sucursal_ids: [2],
+      },
+    } as unknown as Awaited<ReturnType<typeof requirePermission>>)
+    const client = escenario({
+      sgrh_historial_laboral: { data: { ...HISTORIAL, lab_sucursal_id: 2 }, error: null },
+    })
+    client.rpc.mockImplementation(async (fn: string) =>
+      fn === 'nomina_contratos_con_filas_ocultas'
+        ? { data: [HISTORIAL.lab_id], error: null }
+        : fn === 'nomina_alcance_relacion'
+          ? { data: [], error: null }
+          : fn === 'obtener_salarios_historial'
+            ? {
+                data: [
+                  {
+                    lab_id: HISTORIAL.lab_id,
+                    lab_salario_base: HISTORIAL.lab_salario_base,
+                    lab_salario_real: HISTORIAL.lab_salario_real,
+                  },
+                ],
+                error: null,
+              }
+            : GUARDADA
+    )
+
+    const result = await procesarLiquidacion(INPUT)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('sucursal que tu usuario no ve')
+    expect(llamadaRpc(client)).toBeUndefined()
+  })
+
+  it('usuario de sucursal: no liquida si hay otro contrato de la relación oculto por RLS', async () => {
+    mockRequirePermission.mockResolvedValue({
+      app_metadata: {
+        permisos: ['NOMINA_WRITE', 'HISTORIAL_WRITE', 'AUSENCIAS_READ'],
+        sucursal_ids: [2],
+      },
+    } as unknown as Awaited<ReturnType<typeof requirePermission>>)
+    const client = escenario({
+      sgrh_historial_laboral: { data: { ...HISTORIAL, lab_sucursal_id: 2 }, error: null },
+    })
+    client.rpc.mockImplementation(async (fn: string) =>
+      fn === 'nomina_contratos_con_filas_ocultas'
+        ? { data: [], error: null }
+        : fn === 'nomina_alcance_relacion'
+          ? {
+              data: [
+                {
+                  lab_id: HISTORIAL.lab_id,
+                  tiene_alcance_oculto: true,
+                  ultimo_corte_liquidado: null,
+                },
+              ],
+              error: null,
+            }
+          : fn === 'obtener_salarios_historial'
+            ? {
+                data: [
+                  {
+                    lab_id: HISTORIAL.lab_id,
+                    lab_salario_base: HISTORIAL.lab_salario_base,
+                    lab_salario_real: HISTORIAL.lab_salario_real,
+                  },
+                ],
+                error: null,
+              }
+            : GUARDADA
+    )
+
+    const result = await procesarLiquidacion(INPUT)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('sucursal que tu usuario no ve')
+    expect(llamadaRpc(client)).toBeUndefined()
+  })
+
+  it('usuario de sucursal sin quincenas ocultas: liquida normal', async () => {
+    mockRequirePermission.mockResolvedValue({
+      app_metadata: {
+        permisos: ['NOMINA_WRITE', 'HISTORIAL_WRITE', 'AUSENCIAS_READ'],
+        sucursal_ids: [2],
+      },
+    } as unknown as Awaited<ReturnType<typeof requirePermission>>)
+    const client = escenario({
+      sgrh_historial_laboral: { data: { ...HISTORIAL, lab_sucursal_id: 2 }, error: null },
+    })
+    client.rpc.mockImplementation(async (fn: string) =>
+      fn === 'nomina_contratos_con_filas_ocultas' || fn === 'nomina_alcance_relacion'
+        ? { data: [], error: null }
+        : fn === 'obtener_salarios_historial'
+          ? {
+              data: [
+                {
+                  lab_id: HISTORIAL.lab_id,
+                  lab_salario_base: HISTORIAL.lab_salario_base,
+                  lab_salario_real: HISTORIAL.lab_salario_real,
+                },
+              ],
+              error: null,
+            }
+          : GUARDADA
+    )
+
+    const result = await procesarLiquidacion(INPUT)
+
+    expect(result.ok).toBe(true)
+    expect(client.rpc).toHaveBeenCalledWith('nomina_contratos_con_filas_ocultas', {
+      p_lab_ids: [HISTORIAL.lab_id],
+    })
+    expect(client.rpc).toHaveBeenCalledWith('nomina_alcance_relacion', {
+      p_lab_ids: [HISTORIAL.lab_id],
+    })
+  })
+
+  it('recontratación tras contrato liquidado oculto en otra sucursal (emp 104): no arrastra antigüedad del primer ingreso', async () => {
+    mockRequirePermission.mockResolvedValue({
+      app_metadata: {
+        permisos: ['NOMINA_WRITE', 'HISTORIAL_WRITE', 'AUSENCIAS_READ'],
+        sucursal_ids: [10],
+      },
+    } as unknown as Awaited<ReturnType<typeof requirePermission>>)
+    const recontratado = {
+      ...HISTORIAL,
+      lab_id: 7,
+      lab_empleado_id: 104,
+      lab_sucursal_id: 10,
+      lab_fecha_inicio: '2026-05-01',
+      lab_fecha_fin: '2026-09-15',
+      lab_motivo_salida_id: 6,
+      sgrh_empleados: {
+        emp_fecha_ingreso_original: '2025-01-01',
+        sgrh_historial_laboral: [
+          {
+            lab_id: 7,
+            lab_sucursal_id: 10,
+            lab_fecha_inicio: '2026-05-01',
+            lab_fecha_fin: '2026-09-15',
+            lab_salario_base: 300000,
+            lab_salario_real: 300000,
+            sgrh_liquidaciones: null,
+          },
+        ],
+      },
+    }
+    const client = escenario({
+      sgrh_historial_laboral: { data: recontratado, error: null },
+      sgrh_cat_motivos_salida: { data: MOTIVO_CON_DERECHOS, error: null },
+      sgrh_provisiones_anuales: { data: [], error: null },
+    })
+    client.rpc.mockImplementation(async (fn: string) =>
+      fn === 'nomina_contratos_con_filas_ocultas'
+        ? { data: [], error: null }
+        : fn === 'nomina_alcance_relacion'
+          ? {
+              data: [
+                {
+                  lab_id: 7,
+                  tiene_alcance_oculto: false,
+                  ultimo_corte_liquidado: '2026-04-30',
+                },
+              ],
+              error: null,
+            }
+          : fn === 'obtener_salarios_historial'
+            ? {
+                data: [{ lab_id: 7, lab_salario_base: 300000, lab_salario_real: 300000 }],
+                error: null,
+              }
+            : GUARDADA
+    )
+
+    const result = await procesarLiquidacion({ historialLaboralId: 7, diasVacacionesPendientes: 0 })
+
+    expect(result.ok).toBe(true)
+    // De mayo a setiembre son ~4.5 meses (7 días de cesantía), no ~20 meses desde 2025-01-01.
+    expect(insercion(client).liq_dias_cesantia).toBe(7)
+  })
+
   describe('mutuo acuerdo (Art. 86 CT): la cesantía se paga solo si se pactó', () => {
     it('sin decir si se pactó, no calcula ni guarda nada', async () => {
       const client = escenario({ sgrh_cat_motivos_salida: { data: MOTIVO_MUTUO, error: null } })
@@ -750,7 +979,7 @@ describe('procesarLiquidacion (server action)', () => {
       const result = await procesarLiquidacion(INPUT)
 
       expect(result.ok).toBe(false)
-      expect(client.rpc).not.toHaveBeenCalled()
+      expect(client.rpc).not.toHaveBeenCalledWith('registrar_liquidacion', expect.anything())
     })
 
     it('sin horas pendientes no agrega nada', async () => {
@@ -1175,7 +1404,7 @@ describe('procesarLiquidacion: vista previa antes de guardar', () => {
     if (!result.ok) return
     expect(result.data.liqId).toBeNull()
     expect(result.data.neto).toBeGreaterThan(0)
-    expect(client.rpc).not.toHaveBeenCalled()
+    expect(client.rpc).not.toHaveBeenCalledWith('registrar_liquidacion', expect.anything())
   })
 
   it('la vista previa y lo que se guarda son el mismo cálculo', async () => {
@@ -1203,7 +1432,7 @@ describe('procesarLiquidacion: vista previa antes de guardar', () => {
 
     expect(result.ok).toBe(false)
     expect(!result.ok && result.error).toContain('Los montos cambiaron desde la vista previa')
-    expect(client.rpc).not.toHaveBeenCalled()
+    expect(client.rpc).not.toHaveBeenCalledWith('registrar_liquidacion', expect.anything())
   })
 })
 

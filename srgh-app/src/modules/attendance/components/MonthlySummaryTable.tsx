@@ -43,7 +43,12 @@ function initials(fullName: string) {
 }
 
 function hasIncidents(row: MonthlyEmployeeSummary) {
-  return row.tardyDays.length > 0 || row.absentDays.length > 0 || row.justifiedAbsences.length > 0
+  return (
+    row.tardyDays.length > 0 ||
+    row.absentDays.length > 0 ||
+    row.absentSecondBlockDays.length > 0 ||
+    row.justifiedAbsences.length > 0
+  )
 }
 
 /** Todos los dias de una persona, pendientes y resueltos, lo mas reciente primero. */
@@ -90,9 +95,9 @@ export function MonthlySummaryTable({ monthISO, rows }: MonthlySummaryTableProps
     // abierto, cerrado, o en cualquier tamaño intermedio.
     <div className="@container space-y-4">
       {/* Mismo criterio que el panel diario: una columna o tres, nunca dos. */}
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         <StatCard icon={Users} label="Colaboradores" value={rows.length} />
-        <StatCard icon={Clock} tone="amber" label="Tardias del mes" value={totalTardias} />
+        <StatCard icon={Clock} tone="amber" label="Tardías del mes" value={totalTardias} />
         <StatCard icon={CalendarX2} tone="rose" label="Ausencias del mes" value={totalAusencias} />
       </div>
 
@@ -144,14 +149,14 @@ export function MonthlySummaryTable({ monthISO, rows }: MonthlySummaryTableProps
         <EmptyState
           icon={Users}
           title="No hay colaboradores activos en esta sucursal"
-          description="Verifica que existan contratos activos asignados a esta sucursal."
+          description="Verificá que existan contratos activos asignados a esta sucursal."
         />
       ) : visibleRows.length === 0 ? (
         <EmptyState
           variant="no-results"
           icon={CalendarCheck2}
-          title="Nadie tiene tardias ni ausencias este mes"
-          description="Cambia a “Todos” para ver a todo el personal."
+          title="Nadie tiene tardías ni ausencias este mes"
+          description="Cambiá a “Todos” para ver a todo el personal."
         />
       ) : (
         <div className={TABLE_WRAP}>
@@ -184,7 +189,7 @@ export function MonthlySummaryTable({ monthISO, rows }: MonthlySummaryTableProps
                       <span className="mt-1 flex flex-wrap gap-1.5">
                         {row.tardias > 0 && (
                           <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                            {plural(row.tardias, 'tardia', 'tardias')}
+                            {plural(row.tardias, 'tardía', 'tardías')}
                           </span>
                         )}
                         {row.ausencias > 0 && (
@@ -214,7 +219,7 @@ export function MonthlySummaryTable({ monthISO, rows }: MonthlySummaryTableProps
                     >
                       {detailItems(row).map((item) => (
                         <IncidentRow
-                          key={`${item.kind}-${item.date}-${item.kind === 'tardia' ? item.day.kind : ''}`}
+                          key={`${item.kind}-${item.date}-${item.kind === 'tardia' ? item.day.kind : (item.bloque ?? '')}`}
                           item={item}
                         />
                       ))}

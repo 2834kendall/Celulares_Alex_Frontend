@@ -134,7 +134,7 @@ describe('registerKioskMark (server action)', () => {
       tipo: 'ALMUERZO' as never,
     })
 
-    expect(result).toEqual({ ok: false, error: 'Datos de marca invalidos.', definitivo: true })
+    expect(result).toEqual({ ok: false, error: 'Datos de marca inválidos.', definitivo: true })
     expect(mockRequirePermission).not.toHaveBeenCalled()
   })
 
@@ -161,7 +161,7 @@ describe('registerKioskMark (server action)', () => {
     it('rechaza sin ticket: ya no hay PIN ni marca sin rostro', async () => {
       const result = await registerKioskMark({ ...(await validInput()), ticketFacial: '' })
 
-      expect(result).toEqual({ ok: false, error: 'Datos de marca invalidos.', definitivo: true })
+      expect(result).toEqual({ ok: false, error: 'Datos de marca inválidos.', definitivo: true })
     })
 
     it('rechaza un ticket de OTRO empleado', async () => {
@@ -173,7 +173,7 @@ describe('registerKioskMark (server action)', () => {
 
       expect(result).toEqual({
         ok: false,
-        error: 'No se pudo verificar tu rostro. Avisa al encargado para que registre tu marca.',
+        error: 'No se pudo verificar tu rostro. Avisá al encargado para que registre tu marca.',
         definitivo: true,
       })
       expect(client.from).not.toHaveBeenCalledWith('sgrh_marcas_asistencia')
@@ -206,7 +206,7 @@ describe('registerKioskMark (server action)', () => {
 
       expect(result).toEqual({
         ok: false,
-        error: 'El reconocimiento facial no esta configurado en el servidor.',
+        error: 'El reconocimiento facial no está configurado en el servidor.',
       })
     })
   })
@@ -221,7 +221,7 @@ describe('registerKioskMark (server action)', () => {
 
       expect(result).toEqual({
         ok: false,
-        error: 'No tienes turno asignado en esta sucursal para esta fecha.',
+        error: 'No tenés turno asignado en esta sucursal para esta fecha.',
         definitivo: true,
       })
       expect(client.from).not.toHaveBeenCalledWith('sgrh_marcas_asistencia')
@@ -277,7 +277,7 @@ describe('registerKioskMark (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'No corresponde marcar salida ahora. Puedes marcar: entrada.',
+      error: 'No corresponde marcar salida ahora. Podés marcar: entrada.',
       definitivo: true,
     })
     expect(insertedMark(client)).toBeUndefined()
@@ -379,7 +379,7 @@ describe('registerKioskMark (server action)', () => {
     it('rechaza una hora con formato invalido', async () => {
       const result = await registerKioskMark(await validInput({ fechaHora: '14/08/2026 8:00' }))
 
-      expect(result).toEqual({ ok: false, error: 'Datos de marca invalidos.', definitivo: true })
+      expect(result).toEqual({ ok: false, error: 'Datos de marca inválidos.', definitivo: true })
     })
   })
 
@@ -435,7 +435,7 @@ describe('registerKioskMark (server action)', () => {
     atomicWrite.mockResolvedValue({ data: 'stale', error: null })
     expect(await registerKioskMark(await validInput())).toEqual({
       ok: false,
-      error: 'Tus marcas cambiaron mientras se guardaba. Intenta de nuevo.',
+      error: 'Tus marcas cambiaron mientras se guardaba. Intentá de nuevo.',
     })
   })
 
@@ -479,7 +479,7 @@ describe('registerKioskMark (server action)', () => {
 
       expect(await registerKioskMark(await validInput())).toEqual({
         ok: false,
-        error: 'No se pudo revisar si tienes una ausencia registrada hoy.',
+        error: 'No se pudo revisar si tenés una ausencia registrada hoy.',
       })
     })
   })
@@ -539,6 +539,193 @@ describe('registerKioskMark (server action)', () => {
     })
   })
 
+  describe('un dia de dos tramos (SGRH-110)', () => {
+    // 08-12 en la sucursal 100 y 13-17 en la 200, horas propias.
+    const TRAMO_1 = {
+      ...ASSIGNMENT,
+      prg_hora_entrada_custom: '08:00:00',
+      prg_hora_salida_custom: '12:00:00',
+      sgrh_cat_horarios: null,
+    }
+    const TRAMO_2 = {
+      ...TRAMO_1,
+      prg_sucursal_id: 200,
+      prg_hora_entrada_custom: '13:00:00',
+      prg_hora_salida_custom: '17:00:00',
+    }
+    const marca = (mar_id: number, mar_tipo: string, hora: string) => ({
+      mar_id,
+      mar_tipo,
+      mar_fecha_hora: `2026-08-14 ${hora}:00`,
+    })
+
+    function mockDosTramos(marcas: unknown[]) {
+      return clientConTurno({
+        sgrh_programacion_semanal: { data: [TRAMO_1, TRAMO_2], error: null },
+        sgrh_marcas_asistencia: [
+          { data: marcas, error: null },
+          { data: null, error: null },
+        ],
+      })
+    }
+
+    it('despues de la salida del primer tramo acepta la entrada del segundo', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T18:55:00Z')) // 12:55 en Costa Rica
+      const client = useClient(
+        mockDosTramos([marca(1, 'entrada', '08:00'), marca(2, 'salida', '12:00')])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'entrada' }))).toEqual({ ok: true })
+      expect(insertedMark(client)).toEqual(expect.objectContaining({ mar_tipo: 'entrada' }))
+    })
+
+    // SGRH-120: el receso es uno por dia, en la sucursal que la persona quiera
+    // de las que tiene turno, aunque el tramo de ESE kiosco no lo traiga.
+    const CON_RECESO = { ...TRAMO_1, prg_hora_inicio_break_custom: '10:00:00' }
+
+    function mockRecesoEnElPrimero(marcas: unknown[]) {
+      return clientConTurno({
+        sgrh_programacion_semanal: { data: [CON_RECESO, TRAMO_2], error: null },
+        sgrh_marcas_asistencia: [
+          { data: marcas, error: null },
+          { data: null, error: null },
+        ],
+      })
+    }
+
+    it('deja tomar el receso del dia en el segundo tramo, aunque ese tramo no lo traiga', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T20:00:00Z')) // 14:00 en Costa Rica
+      const client = useClient(
+        mockRecesoEnElPrimero([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'salida', '12:00'),
+          marca(3, 'entrada', '13:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'inicio_receso' }))).toEqual({
+        ok: true,
+      })
+      expect(insertedMark(client)).toEqual(expect.objectContaining({ mar_tipo: 'inicio_receso' }))
+    })
+
+    it('no deja tomar un segundo receso si ya lo tomo en el primer tramo', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T20:00:00Z')) // 14:00 en Costa Rica
+      const client = useClient(
+        mockRecesoEnElPrimero([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'inicio_receso', '10:00'),
+          marca(3, 'fin_receso', '10:10'),
+          marca(4, 'salida', '12:00'),
+          marca(5, 'entrada', '13:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'inicio_receso' }))).toEqual({
+        ok: false,
+        error: 'Ya tomaste tu receso de hoy. El receso es uno por día.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('entre tramos no deja marcar otra salida', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T23:00:00Z')) // 17:00 en Costa Rica
+      const client = useClient(
+        mockDosTramos([marca(1, 'entrada', '08:00'), marca(2, 'salida', '12:00')])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'salida' }))).toEqual({
+        ok: false,
+        error: 'No corresponde marcar salida ahora. Podés marcar: entrada.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('la ventana de salida del segundo tramo es la de su hora de salida', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T20:00:00Z')) // 14:00 en Costa Rica
+      const client = useClient(
+        mockDosTramos([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'salida', '12:00'),
+          marca(3, 'entrada', '13:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'salida' }))).toEqual({
+        ok: false,
+        error: 'Tu salida es a las 17:00. Si necesitás salir antes, avisá al encargado.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('con la salida del ultimo tramo el dia queda cerrado', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T23:30:00Z')) // 17:30 en Costa Rica
+      const client = useClient(
+        mockDosTramos([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'salida', '12:00'),
+          marca(3, 'entrada', '13:00'),
+          marca(4, 'salida', '17:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'entrada' }))).toEqual({
+        ok: false,
+        error: 'Ya registraste tu salida de hoy.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('un dia de un solo tramo sigue cerrandose con la salida', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T18:55:00Z')) // 12:55 en Costa Rica
+      const client = useClient(
+        clientConTurno({
+          sgrh_programacion_semanal: { data: [TRAMO_1], error: null },
+          sgrh_marcas_asistencia: [
+            { data: [marca(1, 'entrada', '08:00'), marca(2, 'salida', '12:00')], error: null },
+            { data: null, error: null },
+          ],
+        })
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'entrada' }))).toEqual({
+        ok: false,
+        error: 'Ya registraste tu salida de hoy.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('no marca si no se pudo leer la programacion del dia', async () => {
+      const client = useClient(
+        clientConTurno({
+          // 1ra lectura: el turno; 2da: los bloques del dia.
+          sgrh_programacion_semanal: [
+            { data: [TRAMO_1, TRAMO_2], error: null },
+            { data: null, error: { message: 'offline' } },
+          ],
+        })
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'entrada' }))).toEqual({
+        ok: false,
+        error: 'No se pudo validar la secuencia de marcas.',
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+  })
+
   describe('la hora de salida del horario', () => {
     const CON_SALIDA = {
       ...ASSIGNMENT,
@@ -567,7 +754,7 @@ describe('registerKioskMark (server action)', () => {
 
       expect(result).toEqual({
         ok: false,
-        error: 'Tu salida es a las 17:00. Si necesitas salir antes, avisa al encargado.',
+        error: 'Tu salida es a las 17:00. Si necesitás salir antes, avisá al encargado.',
         definitivo: true,
       })
       expect(insertedMark(client)).toBeUndefined()
@@ -599,7 +786,7 @@ describe('registerKioskMark (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'Tu horario no tiene receso asignado. Avisa al encargado si necesitas uno.',
+      error: 'Tu horario no tiene receso asignado. Avisá al encargado si necesitás uno.',
       definitivo: true,
     })
     expect(insertedMark(client)).toBeUndefined()

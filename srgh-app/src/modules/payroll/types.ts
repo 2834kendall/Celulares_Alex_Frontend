@@ -48,8 +48,15 @@ export interface PeriodoListItem {
   /** Derivado: el periodo ya terminó y todavía no está pagado. No se guarda. */
   atrasado: boolean
   fechaPago: string | null
+  /** Sucursal del periodo, o "Toda la empresa" si el periodo no tiene. */
   sucursalNombre: string
+  /** Filas que ve la cuenta (y, con una marca elegida, solo las de esa marca). */
   totalEmpleados: number
+  /**
+   * La cuenta puede eliminarlo. Un periodo de toda la empresa solo lo borra
+   * una cuenta sin sucursal asignada (ver deletePeriodo).
+   */
+  puedeEliminar: boolean
 }
 
 /**
@@ -61,6 +68,13 @@ export interface PeriodoListItem {
 export interface DetalleNominaItem {
   id: number
   historialLaboralId: number
+  /** Sucursal de la fila (ndt_sucursal_id). */
+  sucursalId: number | null
+  /**
+   * Nombre de esa sucursal. Solo viene en un periodo de toda la empresa; en
+   * uno por sucursal es la del periodo (PeriodoDetalle.sucursalNombre).
+   */
+  sucursalNombre: string | null
   empleadoNombre: string
   empleadoCedula: string
   /**
@@ -211,7 +225,25 @@ export interface PeriodoDetalle {
   atrasado: boolean
   fechaPago: string | null
   observaciones: string | null
+  /**
+   * Sucursal del periodo. En un periodo de toda la empresa: "Toda la
+   * empresa", o la sucursal de la fila cuando se pidió una sola (comprobante).
+   */
   sucursalNombre: string
+  /** El periodo es de toda la empresa: cada fila lleva su sucursal. */
+  porEmpresa: boolean
+  /**
+   * Filas del periodo que no están en `detalles`: son de sucursales que la
+   * cuenta no ve, o de otra marca que la elegida en el selector. Los totales
+   * de la pantalla no las incluyen.
+   */
+  filasOcultas: number
+  /**
+   * Periodo de toda la empresa en borrador: empleados activos del alcance de la
+   * cuenta que todavía no tienen fila (y a quienes agrega "Agregar empleados
+   * que falten"). Ausente si no falta nadie o no se pudo calcular.
+   */
+  empleadosFaltantes?: { total: number; nombres: string[] }
   detalles: DetalleNominaItem[]
 }
 
@@ -242,10 +274,14 @@ function fechaPeriodoOpcional(mensaje: string) {
 
 export const crearPeriodoSchema = z
   .object({
+    // null = periodo de toda la empresa. Si la empresa todavía trabaja con un
+    // periodo por sucursal, createPeriodo lo exige (acá no se sabe cuál de los
+    // dos modelos aplica). Sin elegir nada llega undefined y sigue fallando.
     npe_sucursal_id: z
       .number({ error: 'La sucursal es obligatoria' })
       .int()
-      .positive('Debe seleccionar una sucursal válida'),
+      .positive('Seleccioná una sucursal válida')
+      .nullable(),
 
     npe_periodo_mes: z
       .number({ error: 'El mes es obligatorio' })
@@ -393,7 +429,7 @@ export const conceptoNominaSchema = z
       .toUpperCase()
       .min(2, 'El código debe tener al menos 2 caracteres')
       .max(50, 'El código no puede superar 50 caracteres')
-      .regex(/^[A-Z0-9_]+$/, 'Usa solo letras, números y guion bajo (ej. BONO_ANUAL)'),
+      .regex(/^[A-Z0-9_]+$/, 'Usá solo letras, números y guion bajo (ej. BONO_ANUAL)'),
 
     con_nombre: z
       .string({ error: 'El nombre es obligatorio' })
@@ -401,10 +437,10 @@ export const conceptoNominaSchema = z
       .min(2, 'El nombre debe tener al menos 2 caracteres')
       .max(100, 'El nombre no puede superar 100 caracteres'),
 
-    con_tipo: z.enum(CONCEPTO_TIPOS, { error: 'Selecciona un tipo válido' }),
+    con_tipo: z.enum(CONCEPTO_TIPOS, { error: 'Seleccioná un tipo válido' }),
 
     con_tipo_calculo: z.enum(TIPOS_CALCULO_CONCEPTO, {
-      error: 'Selecciona cómo se calcula este concepto',
+      error: 'Seleccioná cómo se calcula este concepto',
     }),
 
     // Mismo motivo que con_codigo: sin z.preprocess, para que el tipo de
@@ -498,11 +534,11 @@ export const editarDetalleSchema = z.object({
   montos: z.record(z.string(), montoNoNegativo('El monto no puede ser negativo')),
   horasTrabajadas: montoNoNegativo('Las horas trabajadas son obligatorias').max(
     999,
-    'Revisa las horas trabajadas'
+    'Revisá las horas trabajadas'
   ),
   horasExtra: montoNoNegativo('Las horas extra son obligatorias').max(
     999,
-    'Revisa las horas extra'
+    'Revisá las horas extra'
   ),
   salarioPorHora: montoNoNegativo('El salario por hora es obligatorio'),
 })

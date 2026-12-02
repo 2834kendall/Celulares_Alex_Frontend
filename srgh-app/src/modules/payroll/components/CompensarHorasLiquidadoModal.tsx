@@ -79,7 +79,7 @@ export function CompensarHorasLiquidadoModal({
             type="button"
             onClick={() => guard.confirmLeave(onCancel)}
             disabled={submitting}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 pointer-coarse:min-h-11 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -87,7 +87,7 @@ export function CompensarHorasLiquidadoModal({
             type="button"
             disabled={submitting || !valida}
             onClick={() => onConfirm(nota.trim())}
-            className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pointer-coarse:min-h-11 flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-3 w-3 animate-spin" />}
             Registrar como compensadas

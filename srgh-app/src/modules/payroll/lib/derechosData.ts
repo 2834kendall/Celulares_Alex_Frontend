@@ -14,6 +14,7 @@
 
 import 'server-only'
 import type { createClient } from '@/lib/supabase/server'
+import type { SalarioContrato } from '@/lib/employees/fetchSalariosContratos'
 import { PERMISOS } from '@/lib/permissions/catalog'
 import { rangoQuincena } from '@/modules/payroll/lib/fechas'
 import { periodoLabel } from '@/modules/payroll/lib/format'
@@ -46,39 +47,35 @@ export interface ContratoRow {
   lab_sucursal_id?: number | null
   lab_fecha_inicio: string
   lab_fecha_fin: string | null
-  lab_salario_base: number | null
-  lab_salario_real: number | null
+  lab_salario_base?: number | null
+  lab_salario_real?: number | null
   sgrh_liquidaciones: { liq_id: number } | { liq_id: number }[] | null
 }
 
 /** Columnas para pedir los contratos de un empleado con su liquidación (si tiene). */
 export const SELECT_CONTRATO =
-  'lab_id, lab_sucursal_id, lab_fecha_inicio, lab_fecha_fin, lab_salario_base, lab_salario_real, sgrh_liquidaciones ( liq_id )'
+  'lab_id, lab_sucursal_id, lab_fecha_inicio, lab_fecha_fin, sgrh_liquidaciones ( liq_id )'
 
-export function aContrato(row: ContratoRow): ContratoDelEmpleado {
+export function aContrato(
+  row: ContratoRow,
+  salarios?: ReadonlyMap<number, SalarioContrato>
+): ContratoDelEmpleado {
   const liq = row.sgrh_liquidaciones
   const liquidado = Array.isArray(liq) ? liq.length > 0 : liq !== null && liq !== undefined
-  const real = Number(row.lab_salario_real ?? 0)
+  const salario = salarios?.get(row.lab_id)
+  const real = Number(salario?.lab_salario_real ?? row.lab_salario_real ?? 0)
+  const base = Number(salario?.lab_salario_base ?? row.lab_salario_base ?? 0)
   return {
     labId: row.lab_id,
     fechaInicio: row.lab_fecha_inicio,
     fechaFin: row.lab_fecha_fin,
-    salarioMensual: real > 0 ? real : Number(row.lab_salario_base ?? 0),
+    salarioMensual: real > 0 ? real : base,
     liquidado,
     sucursalId: row.lab_sucursal_id ?? null,
   }
 }
 
-/**
- * Sucursales que ve el usuario (claim sucursal_ids del JWT). null = toda la
- * empresa (ADMIN o usuario sin sucursal asignada), igual que
- * sucursal_visible() en la base.
- */
-export function sucursalesVisibles(claims: { app_metadata?: unknown }): number[] | null {
-  const ids = ((claims.app_metadata ?? {}) as { sucursal_ids?: unknown }).sucursal_ids
-  if (!Array.isArray(ids)) return null
-  return ids.filter((id): id is number => typeof id === 'number')
-}
+export { sucursalesVisibles } from '@/modules/payroll/lib/sucursalCuenta'
 
 /**
  * ¿Algún contrato de la relación es de una sucursal que el usuario no ve?
@@ -98,6 +95,77 @@ export function contratosFueraDeAlcance(
   return relacion.some(
     (c) => c.sucursalId !== null && c.sucursalId !== undefined && !visibles.includes(c.sucursalId)
   )
+}
+
+/**
+ * De los contratos pedidos, los que tienen quincenas de planilla en una
+ * sucursal que el usuario no ve (función nomina_contratos_con_filas_ocultas).
+ *
+ * contratosFueraDeAlcance mira la sucursal ACTUAL de cada contrato, y eso no
+ * alcanza: un traslado cambia la sucursal del contrato en el lugar, y las
+ * quincenas de antes se quedan en la sucursal vieja. Para una cuenta de la
+ * sucursal nueva el contrato "es suyo", pero la RLS le esconde esas
+ * quincenas y el aguinaldo sale de menos (hasta en ₡0) sin ningún aviso.
+ *
+ * `rango` (fechas 'YYYY-MM-DD') acota a los periodos de esos meses. Una
+ * cuenta de toda la empresa no tiene nada oculto: no se consulta. null = no
+ * se pudo consultar.
+ */
+export async function contratosConFilasOcultas(
+  supabase: SupabaseServerClient,
+  labIds: readonly number[],
+  visibles: readonly number[] | null,
+  rango?: { desde: string; hasta: string }
+): Promise<Set<number> | null> {
+  if (visibles === null || labIds.length === 0) return new Set()
+  const { data, error } = await supabase.rpc('nomina_contratos_con_filas_ocultas', {
+    p_lab_ids: [...labIds],
+    ...(rango ? { p_desde: rango.desde, p_hasta: rango.hasta } : {}),
+  })
+  if (error) return null
+  return new Set(Array.isArray(data) ? (data as number[]) : [])
+}
+
+export interface AlcanceRelacion {
+  ocultos: Set<number>
+  ultimosCortes: Map<number, string>
+}
+
+/**
+ * De los contratos pedidos, reporta (`nomina_alcance_relacion`):
+ *  - qué `lab_id` tienen algún contrato no liquidado de la misma relación en
+ *    una sucursal que el usuario no ve (`ocultos`),
+ *  - el último corte liquidado previo en la empresa (`ultimosCortes`), incluso
+ *    si ese contrato liquidado pertenece a otra sucursal invisible por RLS,
+ *    evitando arrastrar `emp_fecha_ingreso_original` de relaciones ya finiquitadas.
+ */
+export async function alcanceRelacionContratos(
+  supabase: SupabaseServerClient,
+  labIds: readonly number[],
+  visibles: readonly number[] | null,
+  rango?: { desde: string; hasta: string }
+): Promise<AlcanceRelacion | null> {
+  if (visibles === null || labIds.length === 0) {
+    return { ocultos: new Set(), ultimosCortes: new Map() }
+  }
+  const { data, error } = await supabase.rpc('nomina_alcance_relacion', {
+    p_lab_ids: [...labIds],
+    ...(rango ? { p_desde: rango.desde, p_hasta: rango.hasta } : {}),
+  })
+  if (error) return null
+  const ocultos = new Set<number>()
+  const ultimosCortes = new Map<number, string>()
+  for (const row of Array.isArray(data)
+    ? (data as {
+        lab_id: number
+        tiene_alcance_oculto: boolean
+        ultimo_corte_liquidado: string | null
+      }[])
+    : []) {
+    if (row.tiene_alcance_oculto) ocultos.add(row.lab_id)
+    if (row.ultimo_corte_liquidado) ultimosCortes.set(row.lab_id, row.ultimo_corte_liquidado)
+  }
+  return { ocultos, ultimosCortes }
 }
 
 /** Mensaje para cuando la relación tiene contratos en sucursales que el usuario no ve. */

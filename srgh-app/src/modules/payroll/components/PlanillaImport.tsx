@@ -1,5 +1,6 @@
 'use client'
 
+import { TextoPlegable } from '@/components/ui/TextoPlegable'
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, FileDown, FileUp, Loader2 } from 'lucide-react'
@@ -10,6 +11,8 @@ import { SPINNER } from '@/components/ui/styles'
 interface PlanillaImportProps {
   periodoId: number
   estado: string
+  /** Periodo de toda la empresa: la plantilla trae las sucursales que ve la cuenta. */
+  porEmpresa?: boolean
 }
 
 /**
@@ -17,7 +20,7 @@ interface PlanillaImportProps {
  * Solo se renderiza para usuarios con NOMINA_WRITE; la subida se bloquea
  * fuera del estado borrador (el servidor lo re-verifica de todas formas).
  */
-export function PlanillaImport({ periodoId, estado }: PlanillaImportProps) {
+export function PlanillaImport({ periodoId, estado, porEmpresa = false }: PlanillaImportProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
@@ -57,7 +60,7 @@ export function PlanillaImport({ periodoId, estado }: PlanillaImportProps) {
       link.click()
       URL.revokeObjectURL(url)
     } catch {
-      setError('No se pudo descargar la plantilla. Revisa tu conexión e intenta de nuevo.')
+      setError('No se pudo descargar la plantilla. Revisá tu conexión e intentá de nuevo.')
     } finally {
       setIsDownloading(false)
     }
@@ -109,26 +112,30 @@ export function PlanillaImport({ periodoId, estado }: PlanillaImportProps) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="min-w-0 flex-1">
+        {/* En celular el texto toma toda la fila y los botones bajan debajo: con
+            flex-1 solo, el título quedaba en una columna angosta junto a ellos. */}
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <p className="text-sm font-semibold text-slate-900">Planilla en Excel</p>
-          <p className="text-xs text-slate-500">
-            Descarga la plantilla con los empleados de la sucursal, llena los montos y súbela.
+          <TextoPlegable className="text-xs text-slate-500">
+            {porEmpresa
+              ? 'Descargá la plantilla con los empleados de las sucursales que ves, llená los montos y subila. La subida solo toca a los empleados de esas sucursales.'
+              : 'Descargá la plantilla con los empleados de la sucursal, llená los montos y subila.'}
             {!esBorrador && ' Este periodo ya no está en borrador: la subida está deshabilitada.'}
-          </p>
+          </TextoPlegable>
         </div>
 
         <button
           type="button"
           onClick={onDownload}
           disabled={isDownloading}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:opacity-60"
+          className="pointer-coarse:min-h-11 flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:opacity-60"
         >
           {isDownloading ? <Loader2 className={SPINNER} /> : <FileDown className="h-3.5 w-3.5" />}
           {isDownloading ? 'Descargando…' : 'Descargar plantilla'}
         </button>
 
         <label
-          className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm outline-none transition focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2 ${
+          className={`pointer-coarse:min-h-11 flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm outline-none transition focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2 ${
             esBorrador && !isPending
               ? 'cursor-pointer bg-brand-600 hover:bg-brand-700 active:scale-[0.98]'
               : 'cursor-not-allowed bg-slate-300'
@@ -150,7 +157,7 @@ export function PlanillaImport({ periodoId, estado }: PlanillaImportProps) {
       {error && (
         <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <p>{error}</p>
+          <TextoPlegable className="flex-1">{error}</TextoPlegable>
         </div>
       )}
     </div>

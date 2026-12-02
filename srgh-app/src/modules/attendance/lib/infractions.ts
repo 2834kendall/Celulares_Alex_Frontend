@@ -32,9 +32,9 @@ export interface TardinessType {
  * y deleteTipoTardia no deja borrar el ultimo.
  */
 export const DEFAULT_TARDINESS_TYPES: TardinessType[] = [
-  { id: -1, nombre: 'Tardia leve', desdeMinutos: 1, cuentaAdvertencia: true, color: '#F59E0B' },
-  { id: -2, nombre: 'Tardia', desdeMinutos: 6, cuentaAdvertencia: true, color: '#EA580C' },
-  { id: -3, nombre: 'Tardia grave', desdeMinutos: 11, cuentaAdvertencia: true, color: '#E11D48' },
+  { id: -1, nombre: 'Tardía leve', desdeMinutos: 1, cuentaAdvertencia: true, color: '#F59E0B' },
+  { id: -2, nombre: 'Tardía', desdeMinutos: 6, cuentaAdvertencia: true, color: '#EA580C' },
+  { id: -3, nombre: 'Tardía grave', desdeMinutos: 11, cuentaAdvertencia: true, color: '#E11D48' },
 ]
 
 /** Lo que la pantalla necesita de un tipo para pintarlo: nombre y color. */
@@ -88,6 +88,28 @@ export interface DayForInfraction {
   finAlmuerzoTime?: string | null
   /** Justificacion de la tardanza al volver del almuerzo, sobre su propia marca. */
   isJustifiedLunchTardiness?: boolean
+  /**
+   * "HH:mm" en que debia empezar el segundo bloque del dia, y en que se marco
+   * su entrada (SGRH-110). Opcionales: un dia de un solo bloque no los trae, y
+   * sin las dos no hay con que medir.
+   */
+  secondBlockExpectedStart?: string | null
+  secondBlockEntradaTime?: string | null
+  /** Justificacion de la tardanza del segundo bloque, sobre su propia marca. */
+  isJustifiedSecondBlockTardiness?: boolean
+  isJustifiedSecondBlockAbsence?: boolean
+  /**
+   * Cuantas entradas se marcaron ese dia. Con dos o mas el colaborador si
+   * volvio, aunque las marcas no alternen y no se pueda emparejar el segundo
+   * bloque (SGRH-110): ahi no se sabe que falto, asi que no se acusa.
+   */
+  entradaCount?: number
+  /**
+   * false mientras todavia no se cierra la ventana en que el segundo bloque
+   * habria sido tardia: un colaborador que sigue en su primer bloque no ha
+   * faltado al segundo. Ausente se lee como true (cualquier dia pasado).
+   */
+  secondBlockDue?: boolean
 }
 
 /**
@@ -175,6 +197,66 @@ export function lunchTardinessOfDay(
   return classifyTardiness(atraso, tipos)
 }
 
+/**
+ * Minutos que la entrada del segundo bloque llego despues de su hora. Negativo
+ * o cero si llego a tiempo; null si falta la hora esperada o la marca (SGRH-110).
+ */
+export function secondBlockLateMinutes(day: DayForInfraction): number | null {
+  if (!day.secondBlockExpectedStart || !day.secondBlockEntradaTime) return null
+
+  return diffMinutes(day.secondBlockEntradaTime, day.secondBlockExpectedStart)
+}
+
+/**
+ * Tipo de tardia al entrar al segundo bloque, o null si llego a tiempo, el
+ * dia no aplica o falta la marca o la hora esperada.
+ *
+ * Se clasifica con el MISMO catalogo que la primera entrada, igual que el
+ * regreso del almuerzo: volver 3 minutos tarde a la tarde es una tardia leve
+ * como entrar 3 minutos tarde en la manana. Faltar al segundo bloque (no
+ * marcar) no se cuenta aca: ninguna regla define todavia que es "ausentarse"
+ * a medias.
+ */
+export function secondBlockTardinessOfDay(
+  day: DayForInfraction,
+  tipos: TardinessType[]
+): TardinessType | null {
+  if (day.isJustifiedAbsence || day.isDayOff || day.isHoliday) return null
+
+  const atraso = secondBlockLateMinutes(day)
+  if (atraso === null) return null
+
+  return classifyTardiness(atraso, tipos)
+}
+
+/**
+ * Si el colaborador falto a su segundo bloque: vino al primero, tenia un
+ * segundo programado y no entro a el (SGRH-110). Se mide igual que el primero:
+ * programado, vencido y sin marca es una ausencia.
+ *
+ * Quien faltó a TODO el dia ya es una ausencia (classifyDay), y contarlo otra
+ * vez por el segundo bloque seria contar dos ausencias por un solo dia. Un dia
+ * libre, un feriado o una ausencia aprobada tampoco cuentan.
+ */
+export function secondBlockAbsentOfDay(day: DayForInfraction): boolean {
+  if (day.isJustifiedAbsence || day.isJustifiedSecondBlockAbsence || day.isDayOff || day.isHoliday)
+    return false
+  if (!day.secondBlockExpectedStart || !day.entradaTime) return false
+  if (day.secondBlockEntradaTime) return false
+  if ((day.entradaCount ?? 1) >= 2) return false
+
+  return day.secondBlockDue ?? true
+}
+
+/** Si la tardanza del segundo bloque suma para la advertencia del mes. */
+export function secondBlockCountsTowardWarning(
+  day: DayForInfraction,
+  tipos: TardinessType[]
+): boolean {
+  if (day.isJustifiedSecondBlockTardiness) return false
+  return secondBlockTardinessOfDay(day, tipos)?.cuentaAdvertencia ?? false
+}
+
 /** Si la tardanza al volver del almuerzo suma para la advertencia del mes. */
 export function lunchCountsTowardWarning(day: DayForInfraction, tipos: TardinessType[]): boolean {
   if (day.isJustifiedLunchTardiness) return false
@@ -219,10 +301,14 @@ export function summarizeMonth(
   let ausencias = 0
 
   for (const day of days) {
-    // Un mismo dia puede sumar dos tardias: al entrar y al volver del almuerzo.
+    // Un mismo dia puede sumar varias tardias: al entrar, al volver del
+    // almuerzo y al entrar al segundo bloque (SGRH-110).
+    if (secondBlockCountsTowardWarning(day, tipos)) tardias++
     if (lunchCountsTowardWarning(day, tipos)) tardias++
     if (countsTowardWarning(day, tipos)) tardias++
     else if (classifyDay(day, tipos) === 'ausente') ausencias++
+    // Faltar al segundo bloque es ausencia, igual que al primero (SGRH-110).
+    if (secondBlockAbsentOfDay(day)) ausencias++
   }
 
   return { tardias, ausencias }

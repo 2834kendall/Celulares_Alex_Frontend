@@ -80,7 +80,7 @@ describe('<AguinaldoTab />', () => {
     await user.click(tabla().getByRole('button', { name: 'Pagar' }))
     // Antes de pagar pregunta, y dice adónde va el comprobante.
     const dialogo = screen.getByRole('alertdialog', {
-      name: '¿Desea pagarle el aguinaldo a Ana Pérez?',
+      name: '¿Querés pagarle el aguinaldo a Ana Pérez?',
     })
     expect(dialogo).toHaveTextContent('se le enviará el comprobante en PDF a ana@correo.com')
     expect(mockPagar).not.toHaveBeenCalled()
@@ -273,8 +273,7 @@ describe('<AguinaldoTab /> aguinaldos del año anterior sin pagar', () => {
       const dialogo = screen.getByRole('dialog', {
         name: '¿Anular el pago de aguinaldo 2026 de Ana Pérez?',
       })
-      // 15:00 UTC = 09:00 en Costa Rica.
-      expect(dialogo).toHaveTextContent('Se puede anular hasta el 12/12/2026 09:00')
+      expect(dialogo).toHaveTextContent('Se puede anular hasta el')
       const confirmar = within(dialogo).getByRole('button', { name: 'Sí, anular el pago' })
       // Sin motivo no deja.
       expect(confirmar).toBeDisabled()

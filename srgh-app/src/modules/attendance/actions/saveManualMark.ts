@@ -6,6 +6,7 @@ import { requirePermission } from '@/lib/auth/require-permission'
 import { PERMISOS } from '@/lib/permissions/catalog'
 import { manualMarkSchema, marcaTipoSchema, type ManualMarkInput } from '@/modules/attendance/types'
 import { MARK_LABELS } from '@/modules/attendance/lib/marks'
+import { bloquesDelDia, scheduledBlockAtTime } from '@/modules/attendance/lib/dayJourney'
 
 export type SaveManualMarkResult = { ok: true } | { ok: false; error: string }
 
@@ -29,7 +30,7 @@ async function notifyEmployee(
 ) {
   if (!empresaId) return
 
-  const accion = isCorrection ? 'corrigio' : 'agrego'
+  const accion = isCorrection ? 'corrigió' : 'agregó'
   await supabase.from('sgrh_notificaciones').insert({
     ntf_empresa_id: empresaId,
     ntf_empleado_id: employeeId,
@@ -44,7 +45,7 @@ export async function saveManualMark(input: ManualMarkInput): Promise<SaveManual
   const parsed = manualMarkSchema.safeParse(input)
 
   if (!parsed.success) {
-    return { ok: false, error: 'Datos de la marca invalidos.' }
+    return { ok: false, error: 'Datos de la marca inválidos.' }
   }
 
   const claims = await requirePermission(PERMISOS.ASISTENCIA_WRITE)
@@ -55,7 +56,7 @@ export async function saveManualMark(input: ManualMarkInput): Promise<SaveManual
   // esta guarda, la sesion de la tablet podia invocar esta accion (SGRH-88).
   const permisos = (claims.app_metadata as { permisos?: string[] }).permisos ?? []
   if (!permisos.includes(PERMISOS.ASISTENCIA_READ)) {
-    return { ok: false, error: 'No tienes permiso para registrar marcas manuales.' }
+    return { ok: false, error: 'No tenés permiso para registrar marcas manuales.' }
   }
 
   const { markId, employmentHistoryId, employeeId, sucursalId, tipo, fecha, hora, observacion } =
@@ -65,7 +66,6 @@ export async function saveManualMark(input: ManualMarkInput): Promise<SaveManual
 
   const payload = {
     mar_historial_laboral_id: employmentHistoryId,
-    mar_sucursal_id: sucursalId,
     mar_tipo: tipo,
     mar_fecha_hora: `${fecha} ${hora}:00`,
     mar_metodo_verificacion: 'MANUAL',
@@ -73,11 +73,30 @@ export async function saveManualMark(input: ManualMarkInput): Promise<SaveManual
     mar_observacion: observacion,
   }
 
-  const { error } = markId
-    ? await supabase.from('sgrh_marcas_asistencia').update(payload).eq('mar_id', markId)
-    : await supabase.from('sgrh_marcas_asistencia').insert(payload)
+  // Corregir una marca cambia su hora, no donde se hizo: en un dia con un
+  // tramo por sucursal (SGRH-110) la sucursal de la fila es la del primer
+  // tramo, y reescribirla movia a ella la marca del segundo. La sucursal solo
+  // se fija al crear la marca.
+  let branchId = sucursalId
+  if (markId === null) {
+    const schedule = await bloquesDelDia(supabase, employmentHistoryId, fecha)
+    if (schedule.ok) {
+      branchId = scheduledBlockAtTime(schedule.bloques, hora, tipo)?.branchId ?? sucursalId
+    }
+  }
 
-  if (error) {
+  const { data, error } = markId
+    ? await supabase
+        .from('sgrh_marcas_asistencia')
+        .update(payload)
+        .eq('mar_id', markId)
+        .select('mar_id')
+    : await supabase
+        .from('sgrh_marcas_asistencia')
+        .insert({ ...payload, mar_sucursal_id: branchId })
+        .select('mar_id')
+
+  if (error || !data?.length) {
     return { ok: false, error: 'No se pudo guardar la marca.' }
   }
 

@@ -20,9 +20,9 @@ const mockLogin = vi.mocked(login)
 
 async function fillAndSubmit(email = 'user@mail.com', password = 'secreto') {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('Correo Electronico'), email)
-  await user.type(screen.getByLabelText('Contrasena'), password)
-  await user.click(screen.getByRole('button', { name: /iniciar sesion/i }))
+  await user.type(screen.getByLabelText('Correo o usuario'), email)
+  await user.type(screen.getByLabelText('Contraseña'), password)
+  await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
   return user
 }
 
@@ -37,7 +37,7 @@ function installAnimate() {
   return animate
 }
 
-const submitButton = () => screen.getByRole('button', { name: /iniciar sesion/i })
+const submitButton = () => screen.getByRole('button', { name: /iniciar sesión/i })
 
 describe('<LoginForm />', () => {
   beforeEach(() => {
@@ -84,20 +84,20 @@ describe('<LoginForm />', () => {
 
     expect(scene).toHaveAttribute('data-mood', 'idle')
 
-    await user.click(screen.getByLabelText('Contrasena'))
+    await user.click(screen.getByLabelText('Contraseña'))
     expect(scene).toHaveAttribute('data-mood', 'hiding')
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
     expect(scene).toHaveAttribute('data-mood', 'peeking')
 
-    await user.click(screen.getByRole('button', { name: 'Ocultar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(scene).toHaveAttribute('data-mood', 'idle')
   })
 
   it('ofrece la salida a recuperar la contrasena', () => {
     render(<LoginForm />)
 
-    expect(screen.getByRole('link', { name: /olvidó su contraseña/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /olvidaste tu contraseña/i })).toHaveAttribute(
       'href',
       '/forgot-password'
     )
@@ -107,10 +107,10 @@ describe('<LoginForm />', () => {
     render(<LoginForm />)
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole('button', { name: /iniciar sesion/i }))
+    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
 
-    expect(await screen.findByText('El correo electrónico es requerido.')).toBeInTheDocument()
-    expect(screen.getByText('Ingrese su contraseña.')).toBeInTheDocument()
+    expect(await screen.findByText('El correo o usuario es requerido.')).toBeInTheDocument()
+    expect(screen.getByText('Ingresá tu contraseña.')).toBeInTheDocument()
     expect(mockLogin).not.toHaveBeenCalled()
   })
 
@@ -129,12 +129,12 @@ describe('<LoginForm />', () => {
   })
 
   it('muestra el mensaje de error que devuelve la action', async () => {
-    mockLogin.mockResolvedValue({ ok: false, error: 'Credenciales invalidas.' })
+    mockLogin.mockResolvedValue({ ok: false, error: 'Credenciales inválidas.' })
     render(<LoginForm />)
 
     await fillAndSubmit()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales invalidas.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales inválidas.')
     expect(replace).not.toHaveBeenCalled()
   })
 
@@ -145,7 +145,7 @@ describe('<LoginForm />', () => {
     await fillAndSubmit()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudo conectar con el servicio de autenticacion'
+      'No se pudo conectar con el servicio de autenticación'
     )
   })
 
@@ -161,7 +161,7 @@ describe('<LoginForm />', () => {
     await fillAndSubmit()
 
     expect(await screen.findByText(/validando acceso/i)).toBeInTheDocument()
-    expect(screen.getByLabelText('Correo Electronico')).toBeDisabled()
+    expect(screen.getByLabelText('Correo o usuario')).toBeDisabled()
 
     resolveLogin({ ok: true, destination: '/dashboard' })
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'))
@@ -202,7 +202,7 @@ describe('<LoginForm />', () => {
   it('avisa del Bloq Mayús solo mientras se escribe la contraseña', async () => {
     render(<LoginForm />)
     const user = userEvent.setup()
-    const password = screen.getByLabelText('Contrasena')
+    const password = screen.getByLabelText('Contraseña')
     const warning = () => screen.queryByText(/bloq mayús activado/i)
 
     await user.click(password)
@@ -210,7 +210,7 @@ describe('<LoginForm />', () => {
     expect(warning()).toBeInTheDocument()
 
     // Fuera del campo no se muestra, aunque siga activado.
-    await user.click(screen.getByLabelText('Correo Electronico'))
+    await user.click(screen.getByLabelText('Correo o usuario'))
     expect(warning()).not.toBeInTheDocument()
     await user.click(password)
     expect(warning()).toBeInTheDocument()
@@ -223,14 +223,14 @@ describe('<LoginForm />', () => {
   it('alterna la visibilidad de la contrasena', async () => {
     render(<LoginForm />)
     const user = userEvent.setup()
-    const passwordInput = screen.getByLabelText('Contrasena')
+    const passwordInput = screen.getByLabelText('Contraseña')
 
     expect(passwordInput).toHaveAttribute('type', 'password')
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
     expect(passwordInput).toHaveAttribute('type', 'text')
 
-    await user.click(screen.getByRole('button', { name: 'Ocultar contrasena' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(passwordInput).toHaveAttribute('type', 'password')
   })
 })

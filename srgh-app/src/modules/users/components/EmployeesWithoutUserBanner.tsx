@@ -43,7 +43,7 @@ export function EmployeesWithoutUserBanner({
                 : `${empleados.length} empleados activos sin cuenta de usuario`}
             </p>
             <p className="text-[11px] text-amber-700">
-              Puedes crearles la cuenta con la invitación precargada.
+              Podés crearles la cuenta con la invitación precargada.
             </p>
           </div>
         </div>
@@ -55,8 +55,11 @@ export function EmployeesWithoutUserBanner({
       {expanded && (
         <ul className="divide-y divide-amber-100 border-t border-amber-100 bg-white/60">
           {empleados.map((empleado) => (
-            <li key={empleado.emp_id} className="flex items-center justify-between gap-3 px-4 py-2">
-              <div className="min-w-0">
+            <li
+              key={empleado.emp_id}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2"
+            >
+              <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-xs font-medium text-slate-800">
                   {empleado.nombre_completo}
                 </p>

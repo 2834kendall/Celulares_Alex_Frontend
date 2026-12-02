@@ -34,7 +34,7 @@ export function AbsencesWidget({ summary, step }: { summary: AbsencesSummary; st
             {absences.slice(0, SHOWN).map((absence) => (
               <li
                 key={absence.id}
-                className="dash-line group flex items-center gap-2 rounded-xl px-2 py-1.5 transition duration-200 hover:bg-slate-50"
+                className="dash-line group flex items-center pointer-coarse:min-h-11 gap-2 rounded-xl px-2 py-1.5 transition duration-200 hover:bg-slate-50"
               >
                 <Avatar
                   nombre={absence.nombre}
@@ -45,7 +45,7 @@ export function AbsencesWidget({ summary, step }: { summary: AbsencesSummary; st
                   <span className="block truncate text-xs font-semibold text-slate-800">
                     {absence.nombre}
                   </span>
-                  <span className="block truncate text-[11px] text-slate-500">
+                  <span className="block truncate text-xs text-slate-500">
                     {absence.tipo}
                     {absence.esIntradia ? ' · parte del día' : ''}
                   </span>

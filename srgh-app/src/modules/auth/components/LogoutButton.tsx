@@ -13,7 +13,7 @@ interface LogoutButtonProps {
 }
 
 export function LogoutButton({
-  label = 'Cerrar sesion',
+  label = 'Cerrar sesión',
   className = 'inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60',
 }: LogoutButtonProps) {
   const router = useRouter()
@@ -43,7 +43,7 @@ export function LogoutButton({
       // Solo fallos de red: no bloquear el boton, y decirlo, para que nadie se
       // vaya creyendo que salio.
       toast.error(
-        'No se pudo conectar para cerrar la sesión. Revise su conexión e intente de nuevo.'
+        'No se pudo conectar para cerrar la sesión. Revisá tu conexión e intentá de nuevo.'
       )
       setLoading(false)
     }

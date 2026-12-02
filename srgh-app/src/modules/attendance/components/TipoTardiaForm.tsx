@@ -23,7 +23,7 @@ import { Alert } from '@/components/ui/Alert'
  * modules/schedules, y cada modulo de negocio es independiente.
  */
 const PRESETS = [
-  { hex: '#F59E0B', nombre: 'Ambar' },
+  { hex: '#F59E0B', nombre: 'Ámbar' },
   { hex: '#EA580C', nombre: 'Naranja' },
   { hex: '#E11D48', nombre: 'Rosa' },
   { hex: '#DC2626', nombre: 'Rojo' },
@@ -107,7 +107,7 @@ export function TipoTardiaForm({ tipo, onSuccess }: TipoTardiaFormProps) {
             aria-invalid={!!errors.tta_nombre}
             {...register('tta_nombre')}
             className={INPUT}
-            placeholder="Tardia leve"
+            placeholder="Tardía leve"
           />
           {errors.tta_nombre && <p className={FIELD_ERROR}>{errors.tta_nombre.message}</p>}
         </div>

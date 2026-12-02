@@ -37,8 +37,10 @@ import {
 import {
   SELECT_CONTRATO,
   aContrato,
+  alcanceRelacionContratos,
   cargarAusencias,
   cargarQuincenas,
+  contratosConFilasOcultas,
   contratosFueraDeAlcance,
   juntarAusencias,
   juntarQuincenas,
@@ -46,6 +48,7 @@ import {
 } from './derechosData'
 import { SELECT_ANULACION, separarPagos, type AnulacionRow } from './anulacionPagos'
 import type { AnulacionPago } from '@/modules/payroll/types'
+import { fetchSalariosContratos } from '@/lib/employees/fetchSalariosContratos'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -54,8 +57,6 @@ interface CandidatoRow {
   lab_sucursal_id: number | null
   lab_fecha_inicio: string
   lab_fecha_fin: string | null
-  lab_salario_base: number | null
-  lab_salario_real: number | null
   sgrh_empleados: {
     emp_nombre: string
     emp_apellido_1: string
@@ -123,7 +124,7 @@ export async function calcularAguinaldosDelCiclo(
   let consulta = supabase
     .from('sgrh_historial_laboral')
     .select(
-      `lab_id, lab_sucursal_id, lab_fecha_inicio, lab_fecha_fin, lab_salario_base, lab_salario_real,
+      `lab_id, lab_sucursal_id, lab_fecha_inicio, lab_fecha_fin,
        sgrh_empleados ( emp_nombre, emp_apellido_1, emp_apellido_2, emp_numero_identificacion,
                         emp_email_personal, emp_fecha_ingreso_original, sgrh_historial_laboral ( ${SELECT_CONTRATO} ) )`
     )
@@ -132,6 +133,18 @@ export async function calcularAguinaldosDelCiclo(
 
   const { data: candidatos, error } = await consulta.returns<CandidatoRow[]>()
   if (error) return { ok: false, error: 'No se pudieron cargar los empleados.' }
+
+  const labIdsSalarios = new Set<number>()
+  for (const c of candidatos ?? []) {
+    labIdsSalarios.add(c.lab_id)
+    for (const h of c.sgrh_empleados?.sgrh_historial_laboral ?? []) {
+      labIdsSalarios.add(h.lab_id)
+    }
+  }
+  const salariosResult = await fetchSalariosContratos(supabase, [...labIdsSalarios])
+  if (!salariosResult.ok) {
+    return { ok: false, error: 'No se pudieron cargar los salarios de los contratos.' }
+  }
 
   // Una fila por relación: la del contrato más reciente.
   interface Fila {
@@ -142,9 +155,11 @@ export async function calcularAguinaldosDelCiclo(
   const porRelacion = new Map<number, Fila>()
   for (const c of candidatos ?? []) {
     if (!c.sgrh_empleados) continue
-    const contratos = (c.sgrh_empleados.sgrh_historial_laboral ?? []).map(aContrato)
+    const contratos = (c.sgrh_empleados.sgrh_historial_laboral ?? []).map((h) =>
+      aContrato(h, salariosResult.data)
+    )
     if (!contratos.some((x) => x.labId === c.lab_id)) {
-      contratos.push(aContrato({ ...c, sgrh_liquidaciones: null }))
+      contratos.push(aContrato({ ...c, sgrh_liquidaciones: null }, salariosResult.data))
     }
     const relacion = contratosDeLaRelacion(c.lab_id, contratos)
     const clave = Math.min(...relacion.map((x) => x.labId))
@@ -173,37 +188,52 @@ export async function calcularAguinaldosDelCiclo(
   // arriba, no entre sí: se leen juntos (antes, uno detrás de otro, y las
   // quincenas y ausencias van paginadas). Los errores se revisan en el mismo
   // orden de siempre.
-  const [quincenasResult, ausenciasResult, pagosYProvisiones] = await Promise.all([
-    cargarQuincenas(supabase, todosLosContratos),
-    cargarAusencias(supabase, todosLosIds),
-    todosLosIds.length > 0
-      ? Promise.all([
-          supabase
-            .from('sgrh_pagos_extraordinarios')
-            .select(
-              `pex_id, pex_historial_laboral_id, pex_fecha_pago, pex_monto_bruto, ${SELECT_ANULACION}`
-            )
-            .eq('pex_tipo', 'aguinaldo')
-            .eq('pex_anio_aguinaldo', anio)
-            .in('pex_historial_laboral_id', todosLosIds)
-            .returns<PagoAguinaldoRow[]>(),
-          supabase
-            .from('sgrh_provisiones_anuales')
-            .select('pra_historial_laboral_id, pra_aguinaldo_pagado, pra_fecha_pago_aguinaldo')
-            .eq('pra_anio', anio)
-            .in('pra_historial_laboral_id', todosLosIds)
-            .returns<
-              {
-                pra_historial_laboral_id: number
-                pra_aguinaldo_pagado: boolean
-                pra_fecha_pago_aguinaldo: string | null
-              }[]
-            >(),
-        ])
-      : null,
-  ])
+  const [quincenasResult, ausenciasResult, pagosYProvisiones, conFilasOcultas, alcanceRelacion] =
+    await Promise.all([
+      cargarQuincenas(supabase, todosLosContratos),
+      cargarAusencias(supabase, todosLosIds),
+      todosLosIds.length > 0
+        ? Promise.all([
+            supabase
+              .from('sgrh_pagos_extraordinarios')
+              .select(
+                `pex_id, pex_historial_laboral_id, pex_fecha_pago, pex_monto_bruto, ${SELECT_ANULACION}`
+              )
+              .eq('pex_tipo', 'aguinaldo')
+              .eq('pex_anio_aguinaldo', anio)
+              .in('pex_historial_laboral_id', todosLosIds)
+              .returns<PagoAguinaldoRow[]>(),
+            supabase
+              .from('sgrh_provisiones_anuales')
+              .select('pra_historial_laboral_id, pra_aguinaldo_pagado, pra_fecha_pago_aguinaldo')
+              .eq('pra_anio', anio)
+              .in('pra_historial_laboral_id', todosLosIds)
+              .returns<
+                {
+                  pra_historial_laboral_id: number
+                  pra_aguinaldo_pagado: boolean
+                  pra_fecha_pago_aguinaldo: string | null
+                }[]
+              >(),
+          ])
+        : null,
+      // Quincenas del ciclo en sucursales que la cuenta no ve: un traslado deja
+      // las de antes en la sucursal vieja aunque el contrato ya sea de esta.
+      contratosConFilasOcultas(supabase, todosLosIds, visibles, {
+        desde: `${anio - 1}-12-01`,
+        hasta: `${anio}-11-30`,
+      }),
+      // Contratos ocultos y cortes liquidados previos de la relación en otras sucursales.
+      alcanceRelacionContratos(supabase, todosLosIds, visibles, {
+        desde: `${anio - 1}-12-01`,
+        hasta: `${anio}-11-30`,
+      }),
+    ])
   if (!quincenasResult.ok) return { ok: false, error: quincenasResult.error }
   if (!ausenciasResult.ok) return { ok: false, error: ausenciasResult.error }
+  if (conFilasOcultas === null || alcanceRelacion === null) {
+    return { ok: false, error: 'No se pudo revisar en qué sucursales trabajó cada empleado.' }
+  }
 
   // Todos los pagos de cada contrato, también los anulados: el vigente es el
   // que cuenta como pagado; los anulados quedan para el historial.
@@ -231,7 +261,8 @@ export async function calcularAguinaldosDelCiclo(
     const inicioRelacion = inicioDeLaRelacion(
       emp.emp_fecha_ingreso_original,
       candidato.lab_id,
-      contratos
+      contratos,
+      alcanceRelacion.ultimosCortes.get(candidato.lab_id) ?? null
     )
     // Quien entró después del 30 de noviembre no tiene nada en este ciclo:
     // listarlo como "no le corresponde" solo ensucia la pestaña.
@@ -275,13 +306,14 @@ export async function calcularAguinaldosDelCiclo(
       ausenciasSinTipo: ausencias.sinTipo,
       // Solo importan los contratos que tocan el ciclo: un traslado de hace
       // años no esconde ninguna quincena de este aguinaldo.
-      sucursalesOcultas: contratosFueraDeAlcance(
-        relacion.filter(
-          (c) =>
-            c.fechaInicio <= `${anio}-11-30` && (!c.fechaFin || c.fechaFin >= `${anio - 1}-12-01`)
-        ),
-        visibles
-      ),
+      sucursalesOcultas:
+        contratosFueraDeAlcance(
+          relacion.filter(
+            (c) =>
+              c.fechaInicio <= `${anio}-11-30` && (!c.fechaFin || c.fechaFin >= `${anio - 1}-12-01`)
+          ),
+          visibles
+        ) || labIds.some((id) => conFilasOcultas.has(id) || alcanceRelacion.ocultos.has(id)),
       pagado: pago !== null || provisionPagada !== null,
       fechaPago: pago?.pex_fecha_pago ?? provisionPagada?.pra_fecha_pago_aguinaldo ?? null,
       pagoId: pago?.pex_id ?? null,

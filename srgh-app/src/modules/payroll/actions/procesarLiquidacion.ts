@@ -119,7 +119,11 @@ export async function procesarLiquidacion(
 
   const supabase = await createClient()
 
-  const historialResult = await cargarHistorialParaLiquidacion(supabase, data.historialLaboralId)
+  const historialResult = await cargarHistorialParaLiquidacion(
+    supabase,
+    data.historialLaboralId,
+    claims
+  )
   if (!historialResult.ok) return historialResult
   const historial = historialResult.data
   // Último día trabajado, tal como lo registró RRHH al terminar el contrato.
@@ -192,7 +196,7 @@ export async function procesarLiquidacion(
 
   if (origenSalario === 'contrato') {
     advertencias.push(
-      `No hay suficientes quincenas pagadas para promediar: el salario diario salió del salario del contrato (₡${bases.salarioContrato.toLocaleString('es-CR')} ÷ 30).`
+      `No hay suficientes quincenas pagadas para promediar: el salario diario salió del salario del contrato (${formatCRC(bases.salarioContrato)} ÷ 30).`
     )
   }
   if (bases.promedio.excluidas.length > 0) {

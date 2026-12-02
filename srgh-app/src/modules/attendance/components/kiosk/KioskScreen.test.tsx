@@ -12,7 +12,11 @@ import {
   getQueuedMarks,
   removeQueuedMark,
 } from '@/modules/attendance/components/kiosk/offlineQueue'
-import type { FaceScanProps } from '@/modules/attendance/components/kiosk/face/FaceScan'
+import {
+  preloadFaceScan,
+  type FaceScanProps,
+} from '@/modules/attendance/components/kiosk/face/FaceScan'
+import { playConfirmationCue } from './confirmationCue'
 
 vi.mock('@/modules/attendance/actions/registerKioskMark', () => ({
   registerKioskMark: vi.fn(),
@@ -30,11 +34,16 @@ vi.mock('@/modules/attendance/components/kiosk/deviceId', () => ({
   getOrCreateDeviceId: vi.fn(() => 'device-123'),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }))
+vi.mock('./confirmationCue', () => ({
+  prepareConfirmationCue: vi.fn(),
+  playConfirmationCue: vi.fn(),
+}))
 
 // FaceScan arrastra MediaPipe y face-api.js (camara y modelo reales): se
 // sustituye por un stub que expone sus callbacks para dispararlos a mano.
 let faceScanProps: FaceScanProps | null = null
 vi.mock('@/modules/attendance/components/kiosk/face/FaceScan', () => ({
+  preloadFaceScan: vi.fn(),
   FaceScan: (props: FaceScanProps) => {
     faceScanProps = props
     return <div data-testid="face-scan" />
@@ -72,7 +81,7 @@ function setOnline(value: boolean) {
 async function emitEmbedding() {
   expect(faceScanProps).not.toBeNull()
   await act(async () => {
-    await faceScanProps!.onEmbedding(PAYLOAD)
+    await faceScanProps!.onEmbedding(PAYLOAD, { scanMs: 900, fps: 12.4 })
   })
 }
 
@@ -104,11 +113,16 @@ describe('<KioskScreen />', () => {
   })
 
   describe('antes de reconocer', () => {
+    it('preloads the kiosk models on mount', async () => {
+      render(<KioskScreen employees={employees} />)
+      await waitFor(() => expect(preloadFaceScan).toHaveBeenCalledWith(false))
+    })
+
     it('muestra la camara y ningun boton de marca ni selector de nombre', () => {
       render(<KioskScreen employees={employees} />)
 
       expect(screen.getByTestId('face-scan')).toBeInTheDocument()
-      expect(screen.getByText('Mira a la camara')).toBeInTheDocument()
+      expect(screen.getByText('Mirá a la cámara')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Entrada' })).not.toBeInTheDocument()
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     })
@@ -124,7 +138,7 @@ describe('<KioskScreen />', () => {
       vi.stubEnv('NEXT_PUBLIC_FACE_VECTOR_KEY', '')
       render(<KioskScreen employees={employees} />)
 
-      expect(screen.getByText('Face ID no esta configurado')).toBeInTheDocument()
+      expect(screen.getByText('Face ID no está configurado')).toBeInTheDocument()
       expect(screen.queryByTestId('face-scan')).not.toBeInTheDocument()
     })
 
@@ -132,8 +146,8 @@ describe('<KioskScreen />', () => {
       setOnline(false)
       render(<KioskScreen employees={employees} />)
 
-      expect(await screen.findByText('Sin conexion')).toBeInTheDocument()
-      expect(screen.getByText(/avisa al encargado/)).toBeInTheDocument()
+      expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
+      expect(screen.getByText(/avisá al encargado/)).toBeInTheDocument()
       expect(screen.queryByTestId('face-scan')).not.toBeInTheDocument()
     })
   })
@@ -145,6 +159,7 @@ describe('<KioskScreen />', () => {
       expect(mockVerifyFace).toHaveBeenCalledWith({
         vector: PAYLOAD,
         dispositivoId: 'device-123',
+        metricas: { escaneoMs: 900, fps: 12.4 },
       })
       expect(screen.getByText('Ana Perez')).toBeInTheDocument()
       expect(mockGetKioskMarkOptions).toHaveBeenCalledWith(10)
@@ -171,12 +186,12 @@ describe('<KioskScreen />', () => {
     it('muestra el motivo si el servidor no deja marcar, sin botones', async () => {
       mockGetKioskMarkOptions.mockResolvedValue({
         ok: false,
-        error: 'No tienes turno asignado en esta sucursal hoy.',
+        error: 'No tenés turno asignado en esta sucursal hoy.',
       })
       await renderRecognized()
 
       expect(
-        await screen.findByText('No tienes turno asignado en esta sucursal hoy.')
+        await screen.findByText('No tenés turno asignado en esta sucursal hoy.')
       ).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Entrada' })).not.toBeInTheDocument()
     })
@@ -186,7 +201,7 @@ describe('<KioskScreen />', () => {
       expect(await screen.findByRole('button', { name: 'Entrada' })).toBeEnabled()
       expect(mockRegisterKioskMark).not.toHaveBeenCalled()
       expect(await getQueuedMarks()).toHaveLength(0)
-      expect(screen.queryByText('Entrada registrada')).not.toBeInTheDocument()
+      expect(screen.queryByText(/^Entrada registrada/)).not.toBeInTheDocument()
     })
 
     it('un doble toque mientras se guarda envia una sola marca', async () => {
@@ -202,7 +217,7 @@ describe('<KioskScreen />', () => {
       await user.dblClick(await screen.findByRole('button', { name: 'Entrada' }))
       expect(mockRegisterKioskMark).toHaveBeenCalledTimes(1)
       await act(async () => finish({ ok: true }))
-      expect(await screen.findByText('Entrada registrada')).toBeInTheDocument()
+      expect(await screen.findByText(/^Entrada registrada/)).toBeInTheDocument()
       expect(mockRegisterKioskMark).toHaveBeenCalledTimes(1)
     })
 
@@ -228,7 +243,32 @@ describe('<KioskScreen />', () => {
           })
         )
       )
-      expect(await screen.findByText('Entrada registrada')).toBeInTheDocument()
+      expect(await screen.findByText(/^Entrada registrada/)).toBeInTheDocument()
+    })
+
+    it('shows the employee and the actual event time in the configured clock format', async () => {
+      vi.setSystemTime(new Date('2026-11-25T14:02:00Z'))
+      mockVerifyFace.mockResolvedValue(MATCH)
+      let finish!: (value: { ok: true }) => void
+      mockRegisterKioskMark.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      render(<KioskScreen employees={employees} formatoHora="12h" />)
+      await emitEmbedding()
+      await userEvent.click(await screen.findByRole('button', { name: 'Entrada' }))
+      expect(playConfirmationCue).not.toHaveBeenCalled()
+      vi.setSystemTime(new Date('2026-11-25T14:03:00Z'))
+      await act(async () => finish({ ok: true }))
+
+      expect(await screen.findByText('Entrada registrada · 8:02 a. m.')).toBeInTheDocument()
+      expect(screen.getByText('Ana Perez')).toBeInTheDocument()
+      expect(mockRegisterKioskMark).toHaveBeenCalledWith(
+        expect.objectContaining({ fechaHora: '2026-11-25 08:02:00' })
+      )
+      expect(playConfirmationCue).toHaveBeenCalledOnce()
     })
 
     it('permite marcar aunque el GPS no haya respondido', async () => {
@@ -236,7 +276,7 @@ describe('<KioskScreen />', () => {
       mockRegisterKioskMark.mockResolvedValue({ ok: true })
       await renderRecognized()
       await userEvent.click(await screen.findByRole('button', { name: 'Entrada' }))
-      expect(await screen.findByText('Entrada registrada')).toBeInTheDocument()
+      expect(await screen.findByText(/^Entrada registrada/)).toBeInTheDocument()
       expect(mockRegisterKioskMark).toHaveBeenCalledWith(
         expect.objectContaining({ latitud: null, longitud: null })
       )
@@ -248,12 +288,12 @@ describe('<KioskScreen />', () => {
       await renderRecognized()
 
       await user.click(await screen.findByRole('button', { name: 'Entrada' }))
-      expect(await screen.findByText('Entrada registrada')).toBeInTheDocument()
+      expect(await screen.findByText(/^Entrada registrada/)).toBeInTheDocument()
 
       await waitFor(() => expect(screen.getByTestId('face-scan')).toBeInTheDocument(), {
         timeout: 4000,
       })
-      expect(screen.queryByText('Entrada registrada')).not.toBeInTheDocument()
+      expect(screen.queryByText(/^Entrada registrada/)).not.toBeInTheDocument()
     })
 
     it('si el servidor rechaza la marca, vuelve a preguntar que corresponde', async () => {
@@ -268,7 +308,7 @@ describe('<KioskScreen />', () => {
       await user.click(await screen.findByRole('button', { name: 'Entrada' }))
 
       await waitFor(() => expect(mockGetKioskMarkOptions).toHaveBeenCalledTimes(2))
-      expect(screen.queryByText('Entrada registrada')).not.toBeInTheDocument()
+      expect(screen.queryByText(/^Entrada registrada/)).not.toBeInTheDocument()
     })
 
     it('"No soy yo" descarta la identidad y vuelve a la camara', async () => {
@@ -282,6 +322,7 @@ describe('<KioskScreen />', () => {
     })
 
     it('si se corta la red despues de reconocer, la marca se encola con su ticket', async () => {
+      vi.setSystemTime(new Date('2026-11-25T14:02:00Z'))
       const user = userEvent.setup()
       await renderRecognized()
       await screen.findByRole('button', { name: 'Entrada' })
@@ -293,10 +334,12 @@ describe('<KioskScreen />', () => {
 
       await user.click(screen.getByRole('button', { name: 'Entrada' }))
 
-      expect(await screen.findByText('Entrada registrada')).toBeInTheDocument()
+      expect(await screen.findByText('Entrada guardada · 08:02')).toBeInTheDocument()
+      expect(playConfirmationCue).toHaveBeenCalledOnce()
       expect(mockRegisterKioskMark).not.toHaveBeenCalled()
       const queued = await getQueuedMarks()
       expect(queued).toHaveLength(1)
+      expect(queued[0].fechaHora).toBe('2026-11-25 08:02:00')
       expect(queued[0]).toMatchObject({ employeeId: 10, tipo: 'entrada', ticketFacial: TICKET })
     })
   })
@@ -308,8 +351,8 @@ describe('<KioskScreen />', () => {
       await emitEmbedding()
 
       expect(screen.getByText('No pudimos verificarte')).toBeInTheDocument()
-      expect(screen.getByText(/No se pudo completar la verificacion/)).toBeInTheDocument()
-      expect(screen.queryByText('La camara no esta disponible')).not.toBeInTheDocument()
+      expect(screen.getByText(/No se pudo completar la verificación/)).toBeInTheDocument()
+      expect(screen.queryByText('La cámara no está disponible')).not.toBeInTheDocument()
       expect(mockGetKioskMarkOptions).not.toHaveBeenCalled()
       expect(mockRegisterKioskMark).not.toHaveBeenCalled()
       await userEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }))
@@ -349,7 +392,7 @@ describe('<KioskScreen />', () => {
       await emitEmbedding()
 
       expect(screen.getByText('No te reconocimos')).toBeInTheDocument()
-      expect(screen.getByText(/avisa al encargado/)).toBeInTheDocument()
+      expect(screen.getByText(/avisá al encargado/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Entrada' })).not.toBeInTheDocument()
     })
 
@@ -365,7 +408,7 @@ describe('<KioskScreen />', () => {
       expect(screen.getByTestId('face-scan')).toBeInTheDocument()
     })
 
-    it('una foto frente a la camara se rechaza sin consultar al servidor', () => {
+    it('una foto frente a la cámara se rechaza sin consultar al servidor', () => {
       render(<KioskScreen employees={employees} />)
 
       act(() => {
@@ -380,11 +423,11 @@ describe('<KioskScreen />', () => {
       render(<KioskScreen employees={employees} />)
 
       act(() => {
-        faceScanProps!.onUnavailable('No se pudo acceder a la camara.')
+        faceScanProps!.onUnavailable('No se pudo acceder a la cámara.')
       })
 
-      expect(screen.getByText('La camara no esta disponible')).toBeInTheDocument()
-      expect(screen.getByText(/No se pudo acceder a la camara\./)).toBeInTheDocument()
+      expect(screen.getByText('La cámara no está disponible')).toBeInTheDocument()
+      expect(screen.getByText(/No se pudo acceder a la cámara\./)).toBeInTheDocument()
     })
 
     it('error del servidor al verificar: pide avisar al encargado', async () => {

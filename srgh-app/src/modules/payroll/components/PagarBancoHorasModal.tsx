@@ -69,13 +69,13 @@ export function PagarBancoHorasModal({
             onChange={(e) => setMonto(e.target.value)}
             className={INPUT}
           />
-          <p className="mt-1 text-[11px] text-slate-400">
-            Sugerido ({item.factorSugerido}×): {formatCRC(item.montoSugerido)}. Podés ajustarlo.
+          <p className="mt-1 text-xs text-slate-500">
+            Sugerido ({item.factorSugerido}×): {formatCRC(item.montoSugerido)}.
             {item.salarioPorHora <= 0 && (
               <>
                 {' '}
-                El valor de la hora de este movimiento es ₡0, por eso el sugerido sale en cero:
-                suele pasar cuando el empleado no tenía horario programado en ese periodo.
+                La hora de este movimiento vale ₡0, por eso el sugerido es cero: suele pasar si no
+                tenía horario programado en ese periodo.
               </>
             )}
           </p>
@@ -91,7 +91,7 @@ export function PagarBancoHorasModal({
             type="button"
             onClick={() => guard.confirmLeave(onCancel)}
             disabled={submitting}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 pointer-coarse:min-h-11 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -99,7 +99,7 @@ export function PagarBancoHorasModal({
             type="button"
             disabled={submitting || !montoValido}
             onClick={() => onConfirm(montoNumero)}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="pointer-coarse:min-h-11 flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-3 w-3 animate-spin" />}
             Confirmar pago

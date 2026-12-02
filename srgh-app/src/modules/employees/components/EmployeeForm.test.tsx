@@ -180,7 +180,7 @@ describe('<EmployeeForm />', () => {
     await chooseSelectMenuOption(user, 'Provincia *', 'Alajuela')
 
     expect(screen.getByLabelText('Cantón *')).toHaveTextContent('Seleccionar…')
-    expect(screen.getByLabelText('Distrito *')).toHaveTextContent('Elige el cantón primero')
+    expect(screen.getByLabelText('Distrito *')).toHaveTextContent('Elegí el cantón primero')
     // El postal se deriva del distrito: sin distrito, no hay postal.
     expect(screen.getByLabelText('Código postal')).toHaveValue('')
   })
@@ -261,5 +261,31 @@ describe('<EmployeeForm />', () => {
     await chooseSelectMenuOption(user, 'Tipo de cuenta', 'SINPE Móvil')
 
     expect(screen.getByLabelText('Número de cuenta (IBAN / SINPE)')).toHaveValue('')
+  })
+
+  it('desactiva el autocompletado de pagos y perfiles en identificadores, cuentas y datos de terceros', () => {
+    const { container } = render(
+      <EmployeeForm
+        empleado={EMPLEADO_DETALLE}
+        tiposIdentificacion={TIPOS_IDENTIFICACION}
+        bancos={BANCOS}
+        territorio={TERRITORIO}
+      />
+    )
+
+    expect(container.querySelector('form')).toHaveAttribute('autocomplete', 'off')
+    expect(screen.getByLabelText('Nombre *')).toHaveAttribute('autocomplete', 'off')
+    expect(screen.getByLabelText('Número de identificación *')).toHaveAttribute(
+      'autocomplete',
+      'one-time-code'
+    )
+    expect(screen.getByLabelText('Nº asegurado CCSS')).toHaveAttribute(
+      'autocomplete',
+      'one-time-code'
+    )
+    expect(screen.getByLabelText('Número de cuenta (IBAN / SINPE)')).toHaveAttribute(
+      'autocomplete',
+      'one-time-code'
+    )
   })
 })

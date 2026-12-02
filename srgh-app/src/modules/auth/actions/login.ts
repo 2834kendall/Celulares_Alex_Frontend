@@ -2,6 +2,7 @@
 
 import type { AuthError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { loginSchema, type LoginInput } from '@/modules/auth/types'
 import type { SgrhJwtClaims } from '@/types/auth'
 
@@ -11,18 +12,18 @@ function getLoginMessage(error: AuthError) {
   const message = error.message.toLowerCase()
 
   if (error.status === 429 || error.code === 'over_request_rate_limit') {
-    return 'Demasiados intentos. Espere un momento antes de volver a intentar.'
+    return 'Demasiados intentos. Esperá un momento antes de volver a intentar.'
   }
 
   if (error.code === 'email_not_confirmed' || message.includes('email not confirmed')) {
-    return 'No se pudo completar el acceso. Confirme su correo o contacte al administrador.'
+    return 'No se pudo completar el acceso. Confirmá tu correo o contactá al administrador.'
   }
 
   if (message.includes('failed to fetch') || message.includes('network')) {
-    return 'No se pudo conectar con el servicio de autenticacion. Revise la conexion e intente de nuevo.'
+    return 'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.'
   }
 
-  return 'Credenciales invalidas.'
+  return 'Credenciales inválidas.'
 }
 
 /**
@@ -34,11 +35,35 @@ export async function login(input: LoginInput): Promise<LoginResult> {
   const parsed = loginSchema.safeParse(input)
 
   if (!parsed.success) {
-    return { ok: false, error: 'Datos de acceso invalidos.' }
+    return { ok: false, error: 'Datos de acceso inválidos.' }
+  }
+
+  // Usuario de kiosco (SGRH-111): sin `@`, se busca el correo interno de su
+  // cuenta. El cliente admin solo lee esa columna; un usuario inexistente
+  // responde igual que una contraseña mala, para no revelar que existe.
+  let email = parsed.data.email
+  if (!email.includes('@')) {
+    const { data: kiosk, error: lookupError } = await createAdminClient()
+      .from('sgrh_kioscos')
+      .select('kio_email')
+      .eq('kio_login', email)
+      .maybeSingle()
+    if (lookupError) {
+      return {
+        ok: false,
+        error:
+          'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.',
+      }
+    }
+    if (!kiosk) return { ok: false, error: 'Credenciales inválidas.' }
+    email = kiosk.kio_email
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.signInWithPassword(parsed.data)
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password: parsed.data.password,
+  })
 
   if (error) {
     return { ok: false, error: getLoginMessage(error) }

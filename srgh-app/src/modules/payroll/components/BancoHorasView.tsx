@@ -1,5 +1,6 @@
 'use client'
 
+import { TextoPlegable } from '@/components/ui/TextoPlegable'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Clock, Loader2 } from 'lucide-react'
@@ -138,13 +139,13 @@ export function BancoHorasView({ pendientes, historial, canWrite }: BancoHorasVi
     <div className="@container space-y-3">
       <div className="flex items-start gap-2 rounded-xl border border-brand-100 bg-brand-50 px-3 py-2 text-xs text-brand-800">
         <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
+        <TextoPlegable className="flex-1">
           Cuando un empleado trabaja más de las horas normales de la quincena, esas horas de más
           quedan pendientes acá (ya no se pagan solas en la misma planilla). Podés pagarlas —se
           agregan al periodo actual en borrador del empleado, con CCSS incluido— o compensarlas como
           registro. Si te arrepentís, desde el historial podés devolverlas al banco mientras esa
           quincena siga sin pagarse.
-        </p>
+        </TextoPlegable>
       </div>
 
       <div className="flex gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
@@ -153,7 +154,7 @@ export function BancoHorasView({ pendientes, historial, canWrite }: BancoHorasVi
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 transition ${
+            className={`pointer-coarse:min-h-11 rounded-lg px-3 py-1.5 transition ${
               tab === t.id
                 ? 'bg-white text-brand-700 shadow-sm'
                 : 'text-slate-500 hover:text-slate-800'
@@ -327,7 +328,7 @@ export function BancoHorasView({ pendientes, historial, canWrite }: BancoHorasVi
                             onClick={() => handleRevertir(item)}
                             disabled={submittingId === item.id}
                             title="Devuelve las horas al banco y, si se habían pagado, saca el monto de esa quincena"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm outline-none transition hover:border-amber-300 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-60"
+                            className="pointer-coarse:min-h-11 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm outline-none transition hover:border-amber-300 hover:text-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:opacity-60"
                           >
                             {submittingId === item.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -346,7 +347,7 @@ export function BancoHorasView({ pendientes, historial, canWrite }: BancoHorasVi
                           type="button"
                           onClick={() => setItemACompensar(item)}
                           disabled={submittingId === item.id}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:opacity-60"
+                          className="pointer-coarse:min-h-11 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:opacity-60"
                         >
                           {item.liquidadoSinIncluir ? 'Compensar con nota' : 'Compensar'}
                         </button>
@@ -355,7 +356,7 @@ export function BancoHorasView({ pendientes, historial, canWrite }: BancoHorasVi
                             type="button"
                             onClick={() => setItemAPagar(item)}
                             disabled={submittingId === item.id}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm outline-none transition hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-60"
+                            className="pointer-coarse:min-h-11 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm outline-none transition hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-60"
                           >
                             {submittingId === item.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />

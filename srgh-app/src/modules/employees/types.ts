@@ -15,6 +15,7 @@
 import { z } from 'zod'
 import type { Database } from '@/types/database.types'
 import { IBAN_CR_REGEX, isValidIbanChecksum, normalizeIban } from '@/modules/employees/lib/iban'
+import { todayInCostaRica } from '@/modules/attendance/lib/time'
 
 // ─── Aliases de tipos Supabase ────────────────────────────────────────────────
 
@@ -41,6 +42,29 @@ type DocumentoInsert = Database['public']['Tables']['sgrh_documentos']['Insert']
 const emptyToNull = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? null : value), schema)
 
+function esFechaCalendarioValida(iso: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+}
+
+function validarFechaNacimiento(iso: string, ctx: z.RefinementCtx) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return
+  if (!esFechaCalendarioValida(iso)) {
+    ctx.addIssue({ code: 'custom', message: 'Fecha de nacimiento inválida' })
+    return
+  }
+  if (iso > todayInCostaRica()) {
+    ctx.addIssue({ code: 'custom', message: 'La fecha de nacimiento no puede ser futura' })
+  }
+}
+
+const tieneMaxDosDecimales = (n: number) => Number.isFinite(n) && Number(n.toFixed(2)) === n
+
 // ─── Schema de creación de empleado ──────────────────────────────────────────
 // Sincronizado con EmpleadoInsert — si el tipo de la DB cambia, TS lo detecta.
 
@@ -62,10 +86,11 @@ export const crearEmpleadoSchema = z.object({
   emp_tipo_identificacion_id: z
     .number({ error: 'El tipo de identificación es obligatorio' })
     .int()
-    .positive('Debe seleccionar un tipo de identificación válido'),
+    .positive('Seleccioná un tipo de identificación válido'),
 
   emp_numero_identificacion: z
     .string({ error: 'El número de identificación es obligatorio' })
+    .trim()
     .min(1, 'El número de identificación es obligatorio')
     .max(30, 'Máximo 30 caracteres'),
 
@@ -78,7 +103,8 @@ export const crearEmpleadoSchema = z.object({
   emp_fecha_nacimiento: z
     .string({ error: 'La fecha de nacimiento es obligatoria' })
     .min(1, 'La fecha de nacimiento es obligatoria')
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (YYYY-MM-DD)'),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (YYYY-MM-DD)')
+    .superRefine(validarFechaNacimiento),
 
   // Valores alineados al CHECK de la DB: emp_genero IN ('M','F','O').
   emp_genero: z.enum(['M', 'F', 'O'], { error: 'El género es obligatorio' }),
@@ -133,6 +159,7 @@ export const editarEmpleadoSchema = crearEmpleadoSchema.partial().extend({
     z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (YYYY-MM-DD)')
+      .superRefine(validarFechaNacimiento)
       .nullable()
       .optional()
   ),
@@ -151,7 +178,7 @@ export const datosPagoSchema = z
     edp_banco_id: z.preprocess(
       (value) =>
         value === '' || (typeof value === 'number' && Number.isNaN(value)) ? null : value,
-      z.number().int().positive('Seleccione un banco válido').nullable().optional()
+      z.number().int().positive('Seleccioná un banco válido').nullable().optional()
     ),
 
     edp_tipo_cuenta: emptyToNull(z.enum(['CORRIENTE', 'AHORRO', 'SINPE']).nullable().optional()),
@@ -174,7 +201,7 @@ export const datosPagoSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['edp_banco_id'],
-        message: 'Selecciona el banco de la cuenta',
+        message: 'Seleccioná el banco de la cuenta',
       })
     }
 
@@ -184,7 +211,7 @@ export const datosPagoSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['edp_numero_cuenta'],
-          message: 'Para SINPE Móvil ingresa el teléfono de 8 dígitos',
+          message: 'Para SINPE Móvil ingresá el teléfono de 8 dígitos',
         })
       }
       return
@@ -242,7 +269,7 @@ export const direccionSchema = z.object({
   dir_distrito_id: z
     .number({ error: 'El distrito es obligatorio' })
     .int()
-    .positive('Seleccione un distrito válido'),
+    .positive('Seleccioná un distrito válido'),
 
   // En Costa Rica las señas SON la dirección: sin ellas provincia/cantón/distrito
   // no alcanzan para ubicar a nadie. La columna es nullable en la DB, así que la
@@ -276,22 +303,22 @@ export const crearHistorialLaboralSchema = z.object({
   lab_puesto_id: z
     .number({ error: 'El puesto es obligatorio' })
     .int()
-    .positive('Seleccione un puesto válido'),
+    .positive('Seleccioná un puesto válido'),
 
   lab_sucursal_id: z
     .number({ error: 'La sucursal es obligatoria' })
     .int()
-    .positive('Seleccione una sucursal válida'),
+    .positive('Seleccioná una sucursal válida'),
 
   lab_tipo_contrato_id: z
     .number({ error: 'El tipo de contrato es obligatorio' })
     .int()
-    .positive('Seleccione un tipo de contrato válido'),
+    .positive('Seleccioná un tipo de contrato válido'),
 
   lab_tipo_jornada_id: z
     .number({ error: 'El tipo de jornada es obligatorio' })
     .int()
-    .positive('Seleccione un tipo de jornada válido'),
+    .positive('Seleccioná un tipo de jornada válido'),
 
   lab_fecha_inicio: z
     .string({ error: 'La fecha de inicio es obligatoria' })
@@ -299,11 +326,13 @@ export const crearHistorialLaboralSchema = z.object({
 
   lab_salario_base: z
     .number({ error: 'El salario base es obligatorio' })
-    .positive('El salario base debe ser mayor a 0'),
+    .positive('El salario base debe ser mayor a 0')
+    .refine(tieneMaxDosDecimales, 'El salario puede tener hasta 2 decimales'),
 
   lab_salario_real: z
     .number({ error: 'El salario real es obligatorio' })
-    .positive('El salario real debe ser mayor a 0'),
+    .positive('El salario real debe ser mayor a 0')
+    .refine(tieneMaxDosDecimales, 'El salario puede tener hasta 2 decimales'),
 }) satisfies z.ZodType<
   Omit<
     HistorialLaboralInsert,
@@ -355,7 +384,7 @@ export const terminarContratoSchema = z.object({
   lab_motivo_salida_id: z
     .number({ error: 'El motivo de salida es obligatorio' })
     .int()
-    .positive('Seleccione un motivo de salida válido'),
+    .positive('Seleccioná un motivo de salida válido'),
 
   lab_recontratable: z.boolean(),
 
@@ -379,9 +408,9 @@ export const crearUsuarioEmpleadoSchema = z.object({
     z.email('Correo electrónico inválido').transform((value) => value.toLowerCase())
   ),
 
-  rol_id: z.number({ error: 'El rol es obligatorio' }).int().positive('Seleccione un rol válido'),
+  rol_id: z.number({ error: 'El rol es obligatorio' }).int().positive('Seleccioná un rol válido'),
 
-  sucursal_id: z.number().int().positive('Seleccione una sucursal válida').nullable().optional(),
+  sucursal_id: z.number().int().positive('Seleccioná una sucursal válida').nullable().optional(),
 })
 
 export type CrearUsuarioEmpleadoInput = z.infer<typeof crearUsuarioEmpleadoSchema>
@@ -466,7 +495,6 @@ export type EmpleadoListItem = Pick<
   puesto_nombre: string | null
   sucursal_nombre: string | null
   tipo_contrato_nombre: string | null
-  salario_base: number | null
   fecha_inicio_contrato: string | null
   activo: boolean
   // URL firmada (SGRH-67), null sin foto o si el firmado en lote falló —
@@ -479,7 +507,9 @@ export type EmpleadoListItem = Pick<
 // DTO para la página de perfil /employees/[id].
 
 /** Un contrato (fila de sgrh_historial_laboral) con sus catálogos resueltos. */
-export type ContratoDetalle = HistorialLaboralRow & {
+export type ContratoDetalle = Omit<HistorialLaboralRow, 'lab_salario_base' | 'lab_salario_real'> & {
+  lab_salario_base: number | null
+  lab_salario_real: number | null
   puesto_nombre: string
   sucursal_nombre: string
   tipo_contrato_nombre: string
@@ -508,6 +538,10 @@ export type EmpleadoDetalle = EmpleadoRow & {
   // iniciales si es null o si el firmado falló.
   foto_url: string | null
   historial_activo: ContratoDetalle | null
+  // En cuentas acotadas por sucursal, indica si el empleado tiene un contrato
+  // vigente en otra sucursal oculta por RLS (evita mostrarlo como inactivo o
+  // intentar recontratarlo).
+  contrato_vigente_otra_sucursal?: boolean
   // Todos los contratos del empleado en la empresa, del más reciente al más
   // antiguo, vigente incluido. Los cerrados son el historial de contrataciones.
   historial_completo: ContratoDetalle[]
@@ -551,7 +585,7 @@ export const documentoMetadataSchema = z.object({
   doc_tipo_id: z
     .number({ error: 'El tipo de documento es obligatorio' })
     .int()
-    .positive('Seleccione un tipo de documento válido'),
+    .positive('Seleccioná un tipo de documento válido'),
 
   doc_descripcion: emptyToNull(z.string().max(300, 'Máximo 300 caracteres').nullable().optional()),
 
@@ -618,7 +652,7 @@ const optionalPositiveSalary = z
   .refine(
     (val) =>
       val === undefined || val.trim() === '' || (Number.isFinite(Number(val)) && Number(val) > 0),
-    { message: 'Debe ser un numero positivo.' }
+    { message: 'Debe ser un número positivo.' }
   )
 
 export const puestoSchema = z.object({
@@ -626,8 +660,8 @@ export const puestoSchema = z.object({
     .string('El nombre es requerido.')
     .trim()
     .min(2, 'El nombre es requerido.')
-    .max(150, 'Maximo 150 caracteres.'),
-  pue_descripcion: z.string().trim().max(500, 'Maximo 500 caracteres.').optional(),
+    .max(150, 'Máximo 150 caracteres.'),
+  pue_descripcion: z.string().trim().max(500, 'Máximo 500 caracteres.').optional(),
   pue_salario_minimo_referencia: optionalPositiveSalary,
   pue_activo: z.boolean().default(true),
 })

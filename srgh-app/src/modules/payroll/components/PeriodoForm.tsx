@@ -1,5 +1,6 @@
 'use client'
 
+import { TextoPlegable } from '@/components/ui/TextoPlegable'
 import { useForm } from '@/hooks/useProtectedForm'
 
 import { useEffect, useState } from 'react'
@@ -17,21 +18,25 @@ import { createPeriodo } from '@/modules/payroll/actions/createPeriodo'
 import { MESES } from '@/modules/payroll/lib/format'
 import { rangoQuincena } from '@/modules/payroll/lib/fechas'
 import { Button } from '@/components/ui/Button'
-import { INPUT, LABEL, SPINNER } from '@/components/ui/styles'
+import { INPUT, LABEL, SPINNER, TOQUE_AMPLIADO } from '@/components/ui/styles'
 import { ControlledDateField } from '@/components/ui/ControlledDateField'
 import { ControlledSelectMenu, parseNumber } from '@/components/ui/SelectMenu'
 
 const ERROR_CLASSES = 'mt-1 text-[11px] font-medium text-rose-600'
 
-const BORRAR_FECHA =
-  'rounded text-[11px] font-semibold text-slate-500 outline-none transition hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-brand-500/60'
+const BORRAR_FECHA = `${TOQUE_AMPLIADO} rounded text-[11px] font-semibold text-slate-500 outline-none transition hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-brand-500/60`
 
 interface PeriodoFormProps {
   sucursales: CatalogoItem[]
+  /**
+   * La empresa trabaja con un periodo por quincena para todas sus sucursales:
+   * no se elige sucursal.
+   */
+  porEmpresa?: boolean
 }
 
 /** Alta de un periodo de planilla (nace en estado 'borrador'). */
-export function PeriodoForm({ sucursales }: PeriodoFormProps) {
+export function PeriodoForm({ sucursales, porEmpresa = false }: PeriodoFormProps) {
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
 
@@ -54,6 +59,7 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
     resolver: zodResolver(crearPeriodoSchema) as Resolver<CrearPeriodoInput>,
     mode: 'onTouched',
     defaultValues: {
+      ...(porEmpresa ? { npe_sucursal_id: null } : {}),
       npe_periodo_mes: mesInicial,
       npe_periodo_anio: anioInicial,
       npe_quincena: quincenaInicial,
@@ -103,7 +109,11 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
     // El periodo ya existe pase lo que pase; lo que puede fallar es la carga
     // de los empleados, y eso se avisa sin tratarlo como un error de creación.
     if (result.avisoAusencias) toast.warning(result.avisoAusencias)
-    if (result.avisoCarga) {
+    if (result.yaExistia) {
+      toast.info(
+        'Esa quincena ya tiene periodo, así que te llevamos a él. Si falta gente de tus sucursales, usá "Agregar empleados que falten".'
+      )
+    } else if (result.avisoCarga) {
       toast.warning(`Periodo creado, pero no se cargaron los empleados: ${result.avisoCarga}`)
     } else if (result.empleadosCargados === 0) {
       toast.success('Periodo de nómina creado.')
@@ -114,6 +124,12 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
           : ''
       toast.success(
         `Periodo creado con ${result.empleadosCargados} empleado(s) y sus horas de asistencia.${sinHorario}`
+      )
+    }
+    // El periodo es de toda la empresa, pero esta cuenta solo carga lo suyo.
+    if (result.soloSusSucursales) {
+      toast.info(
+        'El periodo es de toda la empresa y solo se cargó la gente de tus sucursales. El resto lo agrega una cuenta de toda la empresa.'
       )
     }
 
@@ -131,29 +147,36 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
       {serverError && (
         <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <p>{serverError}</p>
+          <TextoPlegable className="flex-1">{serverError}</TextoPlegable>
         </div>
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor="npe_sucursal_id" className={LABEL}>
-              Sucursal
-            </label>
-            <ControlledSelectMenu
-              control={control}
-              name="npe_sucursal_id"
-              id="npe_sucursal_id"
-              parse={parseNumber}
-              placeholder="Selecciona una sucursal"
-              invalid={!!errors.npe_sucursal_id}
-              options={sucursales.map((s) => ({ value: String(s.id), label: s.nombre }))}
-            />
-            {errors.npe_sucursal_id && (
-              <p className={ERROR_CLASSES}>{errors.npe_sucursal_id.message}</p>
-            )}
-          </div>
+          {porEmpresa ? (
+            <TextoPlegable className="text-xs leading-relaxed text-slate-500 sm:col-span-2">
+              El periodo es de toda la empresa: se cargan los empleados de las sucursales que ves.
+              Si la quincena ya tiene periodo, te llevamos a él.
+            </TextoPlegable>
+          ) : (
+            <div className="sm:col-span-2">
+              <label htmlFor="npe_sucursal_id" className={LABEL}>
+                Sucursal
+              </label>
+              <ControlledSelectMenu
+                control={control}
+                name="npe_sucursal_id"
+                id="npe_sucursal_id"
+                parse={parseNumber}
+                placeholder="Seleccioná una sucursal"
+                invalid={!!errors.npe_sucursal_id}
+                options={sucursales.map((s) => ({ value: String(s.id), label: s.nombre }))}
+              />
+              {errors.npe_sucursal_id && (
+                <p className={ERROR_CLASSES}>{errors.npe_sucursal_id.message}</p>
+              )}
+            </div>
+          )}
 
           <div>
             <label htmlFor="npe_periodo_mes" className={LABEL}>
@@ -270,11 +293,11 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
             {sinFechas ? (
               <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                <p>
+                <TextoPlegable className="flex-1">
                   Sin fechas, el periodo no puede leer las marcas de asistencia: no va a calcular
                   horas ni va a avisar si alguien tiene marcas incompletas. Podés guardarlo así y
                   ponerlas después.
-                </p>
+                </TextoPlegable>
               </div>
             ) : (
               <p className="text-[11px] text-slate-400">
@@ -306,7 +329,7 @@ export function PeriodoForm({ sucursales }: PeriodoFormProps) {
         <button
           type="button"
           onClick={() => router.push('/payroll')}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm outline-none transition hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+          className="pointer-coarse:min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm outline-none transition hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
         >
           Cancelar
         </button>

@@ -15,6 +15,10 @@ vi.mock('@/modules/payroll/lib/horasPeriodoData', () => ({ getHorasDelPeriodo: v
 // planillaExcel.test.ts). El descifrado real vive en fieldCrypto.core.test.ts.
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/crypto/fieldCrypto', () => ({ decryptField: vi.fn() }))
+vi.mock('@/lib/empresa/contexto-activo', () => ({
+  ERROR_FILTRO_MARCA: 'No se pudo aplicar el filtro de marca.',
+  getFiltroMarca: vi.fn(async () => ({ estado: 'sin-filtro', sucursalIds: null })),
+}))
 
 const mockCreateClient = vi.mocked(createClient)
 const mockRequirePermission = vi.mocked(requirePermission)
@@ -35,12 +39,14 @@ const PERIODO_ROW = {
   npe_estado: 'borrador',
   npe_fecha_pago: null,
   npe_observaciones: null,
+  npe_sucursal_id: 2,
   sgrh_sucursales: { suc_nombre: 'Central' },
 }
 
 const DETALLE_ROW = {
   ndt_id: 21,
   ndt_historial_laboral_id: 9,
+  ndt_sucursal_id: 2,
   ndt_salario_bruto: 500000,
   ndt_total_deducciones_obreras: 52500,
   ndt_total_cargas_patronales: 133000,
@@ -69,9 +75,49 @@ const DETALLE_ROW = {
 // consulta en paralelo con la planilla.
 const TIPO_AUSENCIA_ROW = { data: { tau_porcentaje_pago_empleador: 50 }, error: null }
 
-function mockTables(responses: Record<string, { data: unknown; error: unknown }>) {
-  mockCreateClient.mockResolvedValue(
-    createSupabaseClientMock({
+function mockTables(
+  responses: Record<string, { data: unknown; error: unknown }>,
+  rpcResponses: Record<string, { data: unknown; error: unknown }> = {}
+) {
+  const salarios: { lab_id: number; lab_salario_base: number; lab_salario_real: number | null }[] =
+    []
+  const detallesData = Array.isArray(responses.sgrh_nomina_detalle?.data)
+    ? (responses.sgrh_nomina_detalle.data as Array<{
+        ndt_historial_laboral_id?: number
+        sgrh_historial_laboral?: {
+          lab_salario_base?: number | null
+          lab_salario_real?: number | null
+        } | null
+      }>)
+    : []
+  for (const d of detallesData) {
+    if (typeof d.ndt_historial_laboral_id === 'number') {
+      salarios.push({
+        lab_id: d.ndt_historial_laboral_id,
+        lab_salario_base: d.sgrh_historial_laboral?.lab_salario_base ?? 500000,
+        lab_salario_real: d.sgrh_historial_laboral?.lab_salario_real ?? null,
+      })
+    }
+  }
+  const histData = Array.isArray(responses.sgrh_historial_laboral?.data)
+    ? (responses.sgrh_historial_laboral.data as Array<{
+        lab_id?: number
+        lab_salario_base?: number | null
+        lab_salario_real?: number | null
+      }>)
+    : []
+  for (const h of histData) {
+    if (typeof h.lab_id === 'number' && !salarios.some((s) => s.lab_id === h.lab_id)) {
+      salarios.push({
+        lab_id: h.lab_id,
+        lab_salario_base: h.lab_salario_base ?? 500000,
+        lab_salario_real: h.lab_salario_real ?? null,
+      })
+    }
+  }
+
+  const client = createSupabaseClientMock(
+    {
       // La acción consulta esta tabla en todos los casos; los tests que no la
       // declaran no deberían tener que enumerarla.
       sgrh_comprobantes_pago: { data: [], error: null },
@@ -81,8 +127,16 @@ function mockTables(responses: Record<string, { data: unknown; error: unknown }>
       // De qué ausencia son los días de subsidio. Por defecto ninguna.
       sgrh_ausencias: { data: [], error: null },
       ...responses,
-    }) as unknown as Awaited<ReturnType<typeof createClient>>
+    },
+    {
+      rpcResponses: {
+        obtener_salarios_historial: { data: salarios, error: null },
+        ...rpcResponses,
+      },
+    }
   )
+  mockCreateClient.mockResolvedValue(client as unknown as Awaited<ReturnType<typeof createClient>>)
+  return client
 }
 
 describe('getPeriodoDetail (server action)', () => {
@@ -241,10 +295,15 @@ describe('getPeriodoDetail (server action)', () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.data.sucursalNombre).toBe('Central')
+      expect(result.data.porEmpresa).toBe(false)
+      expect(result.data.filasOcultas).toBe(0)
       expect(result.data.detalles).toEqual([
         {
           id: 21,
           historialLaboralId: 9,
+          sucursalId: 2,
+          // Periodo de una sucursal: el nombre va en el periodo, no en la fila.
+          sucursalNombre: null,
           empleadoNombre: 'Ana Mora',
           empleadoCedula: '1-1111-1111',
           // Sin los espacios con que se haya guardado: es adonde va el comprobante.
@@ -892,5 +951,356 @@ describe('getPeriodoDetail (server action)', () => {
         subsidioCcssEstimado: null,
       })
     })
+  })
+})
+
+describe('getPeriodoDetail: periodo de toda la empresa', () => {
+  const EMPRESA = { ...PERIODO_ROW, npe_sucursal_id: null, sgrh_sucursales: null }
+  const fila = (ndt: number, lab: number, sucursal: number) => ({
+    ...DETALLE_ROW,
+    ndt_id: ndt,
+    ndt_historial_laboral_id: lab,
+    ndt_sucursal_id: sucursal,
+  })
+  const estado = (n: number) => ({
+    nomina_filas_estado: {
+      data: Array.from({ length: n }, (_, i) => ({
+        ndt_historial_laboral_id: 100 + i,
+        ndt_pagado: false,
+        ndt_fecha_pago: null,
+      })),
+      error: null,
+    },
+  })
+  const SUCURSALES = {
+    data: [
+      { suc_id: 2, suc_nombre: 'Centro', sgrh_marcas_comerciales: { mco_nombre: 'Alex' } },
+      { suc_id: 5, suc_nombre: 'Mall', sgrh_marcas_comerciales: null },
+    ],
+    error: null,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockRequirePermission.mockResolvedValue(CLAIMS)
+    mockGetHorasDelPeriodo.mockResolvedValue({ ok: true, data: new Map() })
+    mockDecryptField.mockImplementation(async (stored) => ({ ok: true, value: stored }))
+  })
+
+  it('cada fila trae su sucursal y el periodo se rotula "Toda la empresa"', async () => {
+    mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: [fila(21, 9, 2), fila(22, 10, 5)], error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+        sgrh_sucursales: SUCURSALES,
+      },
+      estado(2)
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.porEmpresa).toBe(true)
+    expect(result.ok && result.data.sucursalNombre).toBe('Toda la empresa')
+    expect(result.ok && result.data.detalles.map((d) => [d.id, d.sucursalNombre])).toEqual([
+      [21, 'Alex · Centro'],
+      [22, 'Mall'],
+    ])
+    expect(result.ok && result.data.filasOcultas).toBe(0)
+  })
+
+  // Una cuenta de la sucursal 2 ve una de las tres filas del periodo.
+  it('cuenta las filas que la cuenta no ve', async () => {
+    mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: [fila(21, 9, 2)], error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+        sgrh_sucursales: SUCURSALES,
+      },
+      estado(3)
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.filasOcultas).toBe(2)
+  })
+
+  it('con una marca elegida muestra solo las filas de esa marca', async () => {
+    const { getFiltroMarca } = await import('@/lib/empresa/contexto-activo')
+    vi.mocked(getFiltroMarca).mockResolvedValueOnce({
+      estado: 'filtrado',
+      marcaId: 1,
+      sucursalIds: [5],
+    })
+    mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: [fila(21, 9, 2), fila(22, 10, 5)], error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+        sgrh_sucursales: SUCURSALES,
+      },
+      estado(2)
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.detalles.map((d) => d.id)).toEqual([22])
+    expect(result.ok && result.data.filasOcultas).toBe(1)
+  })
+
+  it('si no se pudo leer el filtro de marca da error, no todas las filas', async () => {
+    const { getFiltroMarca } = await import('@/lib/empresa/contexto-activo')
+    vi.mocked(getFiltroMarca).mockResolvedValueOnce({ estado: 'error', sucursalIds: null })
+    mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: [fila(21, 9, 2)], error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+      },
+      estado(1)
+    )
+
+    expect((await getPeriodoDetail(7)).ok).toBe(false)
+  })
+
+  // El comprobante dice la sucursal del empleado, no "Toda la empresa", y no
+  // depende de la marca elegida.
+  it('una sola fila (comprobante) lleva la sucursal de la fila', async () => {
+    const { getFiltroMarca } = await import('@/lib/empresa/contexto-activo')
+    const client = mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: [fila(22, 10, 5)], error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+        sgrh_sucursales: SUCURSALES,
+      },
+      estado(2)
+    )
+
+    const result = await getPeriodoDetail(7, { soloDetalleId: 22 })
+
+    expect(result.ok && result.data.sucursalNombre).toBe('Mall')
+    expect(getFiltroMarca).not.toHaveBeenCalled()
+    expect(client.rpc).not.toHaveBeenCalledWith('nomina_filas_estado', expect.anything())
+  })
+
+  it('en un periodo de una sucursal no pregunta por la marca ni por las demás filas', async () => {
+    const { getFiltroMarca } = await import('@/lib/empresa/contexto-activo')
+    const client = mockTables({
+      sgrh_nomina_periodo: { data: PERIODO_ROW, error: null },
+      sgrh_nomina_detalle: { data: [DETALLE_ROW], error: null },
+      sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+      sgrh_empleado_datos_pago: { data: [], error: null },
+      sgrh_nomina_linea_ingreso: { data: [], error: null },
+      sgrh_nomina_linea_deduccion: { data: [], error: null },
+    })
+
+    await getPeriodoDetail(7)
+
+    expect(getFiltroMarca).not.toHaveBeenCalled()
+    expect(client.rpc).not.toHaveBeenCalledWith('nomina_filas_estado', expect.anything())
+    expect(client.from.mock.calls.map((c) => c[0])).not.toContain('sgrh_sucursales')
+  })
+})
+
+describe('getPeriodoDetail: empleados que faltan en un periodo de toda la empresa', () => {
+  const EMPRESA = { ...PERIODO_ROW, npe_sucursal_id: null, sgrh_sucursales: null }
+  // Filas del periodo (nomina_filas_estado): los contratos 100 y 101. La 101
+  // es de una sucursal que la cuenta no ve.
+  const ESTADO = {
+    nomina_filas_estado: {
+      data: [100, 101].map((lab) => ({
+        ndt_historial_laboral_id: lab,
+        ndt_pagado: false,
+        ndt_fecha_pago: null,
+      })),
+      error: null,
+    },
+  }
+  const activo = (lab: number, nombre: string) => ({
+    lab_id: lab,
+    lab_sucursal_id: 2,
+    lab_salario_base: 500000,
+    lab_salario_real: null,
+    sgrh_empleados: {
+      emp_numero_identificacion: `${lab}-0000-0000`,
+      emp_nombre: nombre,
+      emp_apellido_1: 'Mora',
+      emp_apellido_2: null,
+    },
+    sgrh_cat_tipos_jornada: { tjo_horas_max_semanales: 48 },
+  })
+  const tablas = (over: Record<string, { data: unknown; error: unknown }> = {}) => ({
+    sgrh_nomina_periodo: { data: EMPRESA, error: null },
+    sgrh_nomina_detalle: { data: [{ ...DETALLE_ROW, ndt_sucursal_id: 2 }], error: null },
+    sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+    sgrh_empleado_datos_pago: { data: [], error: null },
+    sgrh_nomina_linea_ingreso: { data: [], error: null },
+    sgrh_nomina_linea_deduccion: { data: [], error: null },
+    sgrh_sucursales: {
+      data: [{ suc_id: 2, suc_nombre: 'Centro', sgrh_marcas_comerciales: null }],
+      error: null,
+    },
+    sgrh_historial_laboral: {
+      data: [activo(100, 'Ana'), activo(101, 'Luis'), activo(200, 'Zoe'), activo(201, 'Beto')],
+      error: null,
+    },
+    ...over,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockRequirePermission.mockResolvedValue(CLAIMS)
+    mockGetHorasDelPeriodo.mockResolvedValue({ ok: true, data: new Map() })
+    mockDecryptField.mockImplementation(async (stored) => ({ ok: true, value: stored }))
+  })
+
+  it('avisa quiénes activos no tienen fila, sin contar a los que la tienen en otra sucursal', async () => {
+    mockTables(tablas(), ESTADO)
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.empleadosFaltantes).toEqual({
+      total: 2,
+      nombres: ['Beto Mora', 'Zoe Mora'],
+    })
+  })
+
+  it('solo cuenta a quien ya había ingresado cuando terminó la quincena (igual que el botón)', async () => {
+    const client = mockTables(tablas(), ESTADO)
+
+    await getPeriodoDetail(7)
+
+    const lte = client.from.mock.calls.flatMap(([t], i) =>
+      t === 'sgrh_historial_laboral'
+        ? (client.from.mock.results[i].value as { lte: { mock: { calls: unknown[][] } } }).lte.mock
+            .calls
+        : []
+    )
+    expect(lte).toContainEqual(['lab_fecha_inicio', '2026-07-15'])
+  })
+
+  it('si no falta nadie, no hay aviso', async () => {
+    mockTables(
+      tablas({
+        sgrh_historial_laboral: { data: [activo(100, 'Ana'), activo(101, 'Luis')], error: null },
+      }),
+      ESTADO
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.empleadosFaltantes).toBeUndefined()
+  })
+
+  it('un periodo que ya no es borrador no avisa: ya no se le puede agregar gente', async () => {
+    mockTables(
+      tablas({ sgrh_nomina_periodo: { data: { ...EMPRESA, npe_estado: 'pagado' }, error: null } }),
+      ESTADO
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.empleadosFaltantes).toBeUndefined()
+  })
+
+  it('un periodo de una sucursal no usa este aviso', async () => {
+    mockTables(tablas({ sgrh_nomina_periodo: { data: PERIODO_ROW, error: null } }), ESTADO)
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok && result.data.empleadosFaltantes).toBeUndefined()
+  })
+
+  it('un comprobante (una sola fila) no calcula quién falta', async () => {
+    mockTables(tablas(), ESTADO)
+
+    const result = await getPeriodoDetail(7, { soloDetalleId: 21 })
+
+    expect(result.ok && result.data.empleadosFaltantes).toBeUndefined()
+  })
+
+  it('si no se pudo leer a los activos, la pantalla sale sin el aviso', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockTables(
+      tablas({ sgrh_historial_laboral: { data: null, error: { message: 'boom' } } }),
+      ESTADO
+    )
+
+    const result = await getPeriodoDetail(7)
+
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.data.empleadosFaltantes).toBeUndefined()
+  })
+})
+
+describe('getPeriodoDetail: atraso visto por la cuenta', () => {
+  const EMPRESA = { ...PERIODO_ROW, npe_sucursal_id: null, sgrh_sucursales: null }
+  const ESTADO = {
+    nomina_filas_estado: {
+      data: [{ ndt_historial_laboral_id: 100, ndt_pagado: false, ndt_fecha_pago: null }],
+      error: null,
+    },
+  }
+  const detalle = (filas: unknown[], claims: Record<string, unknown>) => {
+    mockRequirePermission.mockResolvedValue({
+      app_metadata: claims,
+    } as unknown as Awaited<ReturnType<typeof requirePermission>>)
+    mockTables(
+      {
+        sgrh_nomina_periodo: { data: EMPRESA, error: null },
+        sgrh_nomina_detalle: { data: filas, error: null },
+        sgrh_cat_tipos_ausencia: TIPO_AUSENCIA_ROW,
+        sgrh_empleado_datos_pago: { data: [], error: null },
+        sgrh_nomina_linea_ingreso: { data: [], error: null },
+        sgrh_nomina_linea_deduccion: { data: [], error: null },
+        sgrh_sucursales: { data: [], error: null },
+      },
+      ESTADO
+    )
+    return getPeriodoDetail(7)
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetHorasDelPeriodo.mockResolvedValue({ ok: true, data: new Map() })
+    mockDecryptField.mockImplementation(async (stored) => ({ ok: true, value: stored }))
+  })
+
+  it('una cuenta de sucursal sin filas suyas no ve atrasado el periodo de la empresa', async () => {
+    const result = await detalle([], { empresa_id: 1, sucursal_ids: [2] })
+
+    expect(result.ok && result.data.atrasado).toBe(false)
+  })
+
+  it('con filas suyas sí', async () => {
+    const result = await detalle([{ ...DETALLE_ROW, ndt_sucursal_id: 2 }], {
+      empresa_id: 1,
+      sucursal_ids: [2],
+    })
+
+    expect(result.ok && result.data.atrasado).toBe(true)
+  })
+
+  it('una cuenta de toda la empresa lo ve atrasado', async () => {
+    const result = await detalle([], { empresa_id: 1 })
+
+    expect(result.ok && result.data.atrasado).toBe(true)
   })
 })

@@ -537,3 +537,182 @@ describe('getHorasDelPeriodo', () => {
     expect(result).toEqual({ ok: false, error: 'No se pudieron cargar los feriados del periodo.' })
   })
 })
+
+// SGRH-110: varios tramos el mismo día y plantillas con jornada partida.
+describe('getHorasDelPeriodo: días de varios bloques', () => {
+  const UN_DIA = { historialLaboralIds: [5], fechaInicio: '2026-07-06', fechaFin: '2026-07-06' }
+  const marcasPorBloque = (bloques: [string, string][]) =>
+    bloques.flatMap(([e, s]) => [
+      marca('2026-07-06', 'entrada', e),
+      marca('2026-07-06', 'salida', s),
+    ])
+  const leer = async (programacion: unknown[], marcas: unknown[]) => {
+    const r = await getHorasDelPeriodo(
+      supabase({
+        sgrh_programacion_semanal: { data: programacion, error: null },
+        sgrh_marcas_asistencia: { data: marcas, error: null },
+        sgrh_ausencias: { data: [], error: null },
+      }),
+      UN_DIA
+    )
+    if (!r.ok) throw new Error(r.error)
+    return r.data.get(5)!
+  }
+  const tramo = (entrada: string, salida: string) =>
+    programado('2026-07-06', {
+      prg_hora_entrada_custom: entrada,
+      prg_hora_salida_custom: salida,
+      sgrh_cat_horarios: null,
+    })
+
+  // Antes la última fila del día pisaba a la otra: se medía solo 13–17 y el
+  // día salía en 0 h.
+  it('dos tramos en sucursales distintas: suma los dos', async () => {
+    const t = await leer(
+      [tramo('08:00', '12:00'), tramo('13:00', '17:00')],
+      marcasPorBloque([
+        ['08:00:00', '12:00:00'],
+        ['13:00:00', '17:00:00'],
+      ])
+    )
+    expect(t).toMatchObject({ horasEsperadas: 8, horasOrdinarias: 8, horasExtra: 0 })
+    expect(t.diasConProblema).toEqual([])
+  })
+
+  it('el orden en que llegan los tramos no importa', async () => {
+    const t = await leer(
+      [tramo('13:00', '17:00'), tramo('08:00', '12:00')],
+      marcasPorBloque([
+        ['08:00:00', '12:00:00'],
+        ['13:00:00', '17:00:00'],
+      ])
+    )
+    expect(t).toMatchObject({ horasEsperadas: 8, horasOrdinarias: 8 })
+  })
+
+  // Antes se medía contra el primer bloque (7–11): 4 h esperadas.
+  it('plantilla partida: lee el segundo bloque', async () => {
+    const t = await leer(
+      [
+        programado('2026-07-06', {
+          sgrh_cat_horarios: {
+            ...HORARIO_8H,
+            hor_hora_entrada: '07:00:00',
+            hor_hora_salida: '11:00:00',
+            hor_hora_inicio_almuerzo: '11:00:00',
+            hor_hora_fin_almuerzo: '16:00:00',
+            hor_hora_entrada_2: '16:00:00',
+            hor_hora_salida_2: '20:00:00',
+          },
+        }),
+      ],
+      marcasPorBloque([
+        ['07:00:00', '11:00:00'],
+        ['16:00:00', '20:00:00'],
+      ])
+    )
+    expect(t).toMatchObject({ horasEsperadas: 8, horasOrdinarias: 8, horasExtra: 0 })
+  })
+
+  it('con horas propias en entrada y salida, la plantilla partida no agrega su segundo bloque', async () => {
+    const t = await leer(
+      [
+        programado('2026-07-06', {
+          prg_hora_entrada_custom: '08:00:00',
+          prg_hora_salida_custom: '12:00:00',
+          sgrh_cat_horarios: {
+            ...HORARIO_8H,
+            hor_hora_entrada_2: '16:00:00',
+            hor_hora_salida_2: '20:00:00',
+          },
+        }),
+      ],
+      []
+    )
+    // 8–12 con el almuerzo de la plantilla (12–13) afuera: 4 h.
+    expect(t.horasEsperadas).toBe(4)
+  })
+
+  // SGRH-122: si un bloque cruzaba la medianoche se medía solo el primero.
+  // 07–11 + 22–06 daba 4 h esperadas y 4 trabajadas en vez de 12.
+  it('un tramo de día y otro nocturno: suma los dos', async () => {
+    const t = await leer(
+      [tramo('07:00', '11:00'), tramo('22:00', '06:00')],
+      [
+        marca('2026-07-06', 'entrada', '07:00:00'),
+        marca('2026-07-06', 'salida', '11:00:00'),
+        marca('2026-07-06', 'entrada', '22:00:00'),
+        marca('2026-07-07', 'salida', '06:00:00'),
+      ]
+    )
+    expect(t).toMatchObject({ horasEsperadas: 12, horasOrdinarias: 12, horasExtra: 0 })
+    expect(t.diasConProblema).toEqual([])
+  })
+
+  it('plantilla partida con el segundo bloque nocturno: suma los dos', async () => {
+    const t = await leer(
+      [
+        programado('2026-07-06', {
+          sgrh_cat_horarios: {
+            ...HORARIO_8H,
+            hor_hora_entrada: '07:00:00',
+            hor_hora_salida: '11:00:00',
+            hor_hora_entrada_2: '22:00:00',
+            hor_hora_salida_2: '06:00:00',
+          },
+        }),
+      ],
+      [
+        marca('2026-07-06', 'entrada', '07:00:00'),
+        marca('2026-07-06', 'salida', '11:00:00'),
+        marca('2026-07-06', 'entrada', '22:00:00'),
+        marca('2026-07-07', 'salida', '06:00:00'),
+      ]
+    )
+    // El almuerzo de la plantilla (12–13) cae dentro del hueco 11–22: no se
+    // descuenta dos veces.
+    expect(t).toMatchObject({ horasEsperadas: 12, horasOrdinarias: 12, horasExtra: 0 })
+    expect(t.diasConProblema).toEqual([])
+  })
+
+  it('si sale antes en el turno nocturno, cobra lo que trabajó de los dos bloques', async () => {
+    const t = await leer(
+      [tramo('07:00', '11:00'), tramo('22:00', '06:00')],
+      [
+        marca('2026-07-06', 'entrada', '07:00:00'),
+        marca('2026-07-06', 'salida', '11:00:00'),
+        marca('2026-07-06', 'entrada', '22:00:00'),
+        marca('2026-07-07', 'salida', '04:00:00'),
+      ]
+    )
+    expect(t).toMatchObject({ horasEsperadas: 12, horasOrdinarias: 10, horasExtra: 0 })
+  })
+
+  // 05–09 y 22–07: el turno de la noche se monta sobre el de la mañana
+  // siguiente. Antes se medía solo 05–09 sin avisar.
+  it('tramos que pasan de 24 h: reporta el día y bloquea el pago', async () => {
+    const t = await leer(
+      [tramo('05:00', '09:00'), tramo('22:00', '07:00')],
+      [marca('2026-07-06', 'entrada', '05:00:00'), marca('2026-07-06', 'salida', '09:00:00')]
+    )
+    expect(t).toMatchObject({ horasEsperadas: 0, horasOrdinarias: 0 })
+    expect(t.diasQueBloquean).toEqual([{ fecha: '2026-07-06', problema: 'horario_traslapado' }])
+  })
+
+  it('un tramo dentro de otro no abre un hueco sin pago', async () => {
+    const t = await leer(
+      [tramo('08:00', '17:00'), tramo('09:00', '10:00'), tramo('16:00', '20:00')],
+      marcasPorBloque([['08:00:00', '20:00:00']])
+    )
+    // 08–20 sin huecos y sin almuerzo (los tramos con horas propias no traen).
+    expect(t).toMatchObject({ horasEsperadas: 12, horasOrdinarias: 12 })
+  })
+
+  it('un día de un solo tramo queda igual que antes', async () => {
+    const t = await leer(
+      [programado('2026-07-06')],
+      [marca('2026-07-06', 'entrada', '08:00:00'), marca('2026-07-06', 'salida', '17:00:00')]
+    )
+    expect(t).toMatchObject({ horasEsperadas: 8, horasOrdinarias: 8, horasExtra: 0 })
+  })
+})

@@ -68,7 +68,7 @@ export function EmployeesList({ employees, canWrite }: EmployeesListProps) {
     // se colapsa, asi que a un mismo ancho de pantalla el espacio real puede
     // ser muy distinto. Mismo criterio que asistencia.
     <div className="@container space-y-4">
-      <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 @xl:grid-cols-3">
         {/*
           Cada tarjeta filtra por lo que cuenta, con el mismo estado que el
           selector de abajo; tocar la tarjeta activa vuelve a "todos".
@@ -104,6 +104,7 @@ export function EmployeesList({ employees, canWrite }: EmployeesListProps) {
           <span className="sr-only">Buscar empleado</span>
           <input
             type="search"
+            autoComplete="off"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nombre o identificación…"
@@ -142,12 +143,12 @@ export function EmployeesList({ employees, canWrite }: EmployeesListProps) {
         <EmptyState
           icon={Users}
           title="Todavía no hay empleados registrados"
-          description="Registra al primer colaborador para empezar a gestionar su información y contrato."
+          description="Registrá al primer colaborador para empezar a gestionar su información y contrato."
           action={
             canWrite && (
               <Link
                 href="/employees/new"
-                className="mt-1 flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:scale-[0.98]"
+                className="pointer-coarse:min-h-11 mt-1 flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:scale-[0.98]"
               >
                 <UserPlus className="h-3.5 w-3.5" /> Registrar el primer empleado
               </Link>

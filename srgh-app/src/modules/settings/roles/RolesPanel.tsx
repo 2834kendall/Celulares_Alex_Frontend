@@ -6,6 +6,7 @@ import { Copy, Lock, Plus, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { normalizeSearchText } from '@/components/ui/SearchSelect'
 import { BUTTON_BASE, BUTTON_SIZES, BUTTON_VARIANTS } from '@/components/ui/Button'
+import { TOQUE_AMPLIADO } from '@/components/ui/styles'
 import { cn } from '@/lib/utils/cn'
 import { ASSIGNABLE_PERMISSIONS } from './permissions'
 import type { RoleSummary, RolesSettings } from './types'
@@ -33,7 +34,7 @@ function RoleCard({ role }: { role: RoleSummary }) {
           ) : (
             <Link
               href={`/settings/roles/${role.id}`}
-              className="break-words font-bold text-slate-900 hover:underline"
+              className={`break-words font-bold text-slate-900 hover:underline ${TOQUE_AMPLIADO}`}
             >
               {role.nombre}
             </Link>
@@ -107,8 +108,8 @@ export function RolesPanel({ data }: { data: RolesSettings }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="max-w-prose text-sm text-slate-600">
-          Un rol es un paquete de permisos. Cada usuario tiene uno, y su sucursal decide hasta dónde
-          alcanza. Los roles son de tu empresa: cambiarlos no afecta a otras.
+          Cada usuario tiene un rol y su sucursal define hasta dónde alcanza. Los cambios solo
+          afectan a tu empresa.
         </p>
         <Link href="/settings/roles/new" className={linkButton('primary')}>
           <Plus aria-hidden="true" className="h-4 w-4" />

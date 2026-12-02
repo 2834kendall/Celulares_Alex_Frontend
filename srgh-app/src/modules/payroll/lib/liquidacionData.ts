@@ -36,7 +36,9 @@ import {
   ERROR_SUCURSAL_NO_VISIBLE,
   SELECT_CONTRATO,
   aContrato,
+  alcanceRelacionContratos,
   cargarAusencias,
+  contratosConFilasOcultas,
   contratosFueraDeAlcance,
   cargarQuincenas,
   juntarAusencias,
@@ -47,6 +49,11 @@ import { anioCicloAguinaldo, quincenaPagadaEnLiquidacion } from './liquidacion'
 import { parseFechaLocal } from './fechas'
 import { formatCRC, periodoLabel, rangoAguinaldo } from './format'
 import { calcularMontoSugeridoBancoHoras, factorHorasExtra } from './bancoHoras'
+import {
+  ERROR_OTRA_SUCURSAL,
+  sucursalVisibleParaLaCuenta,
+} from '@/modules/payroll/lib/sucursalCuenta'
+import { fetchSalariosContratos } from '@/lib/employees/fetchSalariosContratos'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -57,8 +64,8 @@ export interface HistorialLiquidacionRow {
   lab_fecha_inicio: string
   lab_fecha_fin: string | null
   lab_motivo_salida_id: number | null
-  lab_salario_base: number | null
-  lab_salario_real: number | null
+  lab_salario_base?: number | null
+  lab_salario_real?: number | null
   /** Tipo de contrato: decide si aplica el Art. 31 (plazo fijo). */
   sgrh_cat_tipos_contrato?: { tco_codigo: string } | null
   sgrh_empleados: {
@@ -77,7 +84,6 @@ export type HistorialTerminadoRow = HistorialLiquidacionRow & {
 }
 
 export const SELECT_HISTORIAL_LIQUIDACION = `lab_id, lab_empleado_id, lab_sucursal_id, lab_fecha_inicio, lab_fecha_fin, lab_motivo_salida_id,
-   lab_salario_base, lab_salario_real,
    sgrh_cat_tipos_contrato ( tco_codigo ),
    sgrh_empleados ( emp_fecha_ingreso_original, sgrh_historial_laboral ( ${SELECT_CONTRATO} ) ),
    sgrh_liquidaciones ( liq_id )`
@@ -93,7 +99,12 @@ export type CargarHistorialResult =
  */
 export async function cargarHistorialParaLiquidacion(
   supabase: SupabaseServerClient,
-  historialLaboralId: number
+  historialLaboralId: number,
+  /**
+   * La cuenta que liquida. El historial se lee para toda la empresa (RLS), así
+   * que una cuenta de sucursal solo liquida contratos de sus sucursales.
+   */
+  claims: { app_metadata?: unknown }
 ): Promise<CargarHistorialResult> {
   const { data: historial, error } = await supabase
     .from('sgrh_historial_laboral')
@@ -103,6 +114,9 @@ export async function cargarHistorialParaLiquidacion(
 
   if (error) return { ok: false, error: 'No se pudo cargar el historial laboral del empleado.' }
   if (!historial) return { ok: false, error: 'El empleado no existe o no es visible.' }
+  if (!sucursalVisibleParaLaCuenta(claims, historial.lab_sucursal_id)) {
+    return { ok: false, error: ERROR_OTRA_SUCURSAL }
+  }
   if (!historial.lab_fecha_fin) {
     return {
       ok: false,
@@ -176,18 +190,27 @@ export async function calcularBasesLiquidacion(
   const fechaIngreso = ingresoOriginal ?? historial.lab_fecha_inicio
 
   const filasContrato = historial.sgrh_empleados?.sgrh_historial_laboral ?? []
-  const contratos: ContratoDelEmpleado[] = filasContrato.map(aContrato)
+  const labIdsSalarios = [historial.lab_id, ...filasContrato.map((r) => r.lab_id)]
+  const salariosResult = await fetchSalariosContratos(supabase, labIdsSalarios)
+  if (!salariosResult.ok) {
+    return { ok: false, error: 'No se pudieron cargar los salarios de los contratos.' }
+  }
+
+  const contratos: ContratoDelEmpleado[] = filasContrato.map((r) =>
+    aContrato(r, salariosResult.data)
+  )
   if (!contratos.some((c) => c.labId === historial.lab_id)) {
     contratos.push(
-      aContrato({
-        lab_id: historial.lab_id,
-        lab_sucursal_id: historial.lab_sucursal_id,
-        lab_fecha_inicio: historial.lab_fecha_inicio,
-        lab_fecha_fin: historial.lab_fecha_fin,
-        lab_salario_base: historial.lab_salario_base,
-        lab_salario_real: historial.lab_salario_real,
-        sgrh_liquidaciones: null,
-      })
+      aContrato(
+        {
+          lab_id: historial.lab_id,
+          lab_sucursal_id: historial.lab_sucursal_id,
+          lab_fecha_inicio: historial.lab_fecha_inicio,
+          lab_fecha_fin: historial.lab_fecha_fin,
+          sgrh_liquidaciones: null,
+        },
+        salariosResult.data
+      )
     )
   }
   const relacion = contratosDeLaRelacion(historial.lab_id, contratos)
@@ -195,7 +218,25 @@ export async function calcularBasesLiquidacion(
     return { ok: false, error: ERROR_SUCURSAL_NO_VISIBLE }
   }
   const labIds = relacion.map((c) => c.labId)
-  const inicioRelacion = inicioDeLaRelacion(ingresoOriginal, historial.lab_id, contratos)
+  // Un traslado deja las quincenas de antes en la sucursal vieja aunque el
+  // contrato ya sea de esta: la RLS las esconde y el promedio saldría de menos.
+  // También puede ocultar contratos anteriores (activos o liquidados) en otra sucursal.
+  const [conFilasOcultas, alcanceRelacion] = await Promise.all([
+    contratosConFilasOcultas(supabase, labIds, visibles),
+    alcanceRelacionContratos(supabase, labIds, visibles),
+  ])
+  if (conFilasOcultas === null || alcanceRelacion === null) {
+    return { ok: false, error: 'No se pudo revisar en qué sucursales trabajó el empleado.' }
+  }
+  if (conFilasOcultas.size > 0 || alcanceRelacion.ocultos.size > 0) {
+    return { ok: false, error: ERROR_SUCURSAL_NO_VISIBLE }
+  }
+  const inicioRelacion = inicioDeLaRelacion(
+    ingresoOriginal,
+    historial.lab_id,
+    contratos,
+    alcanceRelacion.ultimosCortes.get(historial.lab_id) ?? null
+  )
 
   const quincenasResult = await cargarQuincenas(supabase, relacion)
   if (!quincenasResult.ok) return { ok: false, error: quincenasResult.error }
@@ -221,10 +262,11 @@ export async function calcularBasesLiquidacion(
   // salarioMensualContrato en derechos.ts). Antes se tomaba el base, y a quien
   // salía con menos de dos quincenas pagadas se le liquidaba de menos. El
   // base solo cuando el real no está.
+  const salarioPrincipal = salariosResult.data.get(historial.lab_id)
   const salarioContrato =
-    (historial.lab_salario_real ?? 0) > 0
-      ? historial.lab_salario_real!
-      : (historial.lab_salario_base ?? 0)
+    (salarioPrincipal?.lab_salario_real ?? 0) > 0
+      ? salarioPrincipal!.lab_salario_real
+      : (salarioPrincipal?.lab_salario_base ?? 0)
 
   // Quincena de ingreso o de salida a medias: cuenta por lo trabajado.
   const rango = inicioRelacion ? { inicio: inicioRelacion, fin: fechaSalida } : null

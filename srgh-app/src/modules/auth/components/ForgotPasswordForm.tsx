@@ -21,7 +21,7 @@ import {
 import { RecoveryScene, type RecoverySceneMood } from '@/modules/auth/components/RecoveryScene'
 import { useTypingSignal } from '@/modules/auth/components/useTypingSignal'
 import { cn } from '@/lib/utils/cn'
-import { FIELD_ERROR, INPUT } from '@/components/ui/styles'
+import { FIELD_ERROR, INPUT, TOQUE_AMPLIADO } from '@/components/ui/styles'
 
 /* How long the envelope stays upset after a failed attempt. */
 const ERROR_MOOD_MS = 1600
@@ -81,7 +81,7 @@ export function ForgotPasswordForm() {
       setSentTo(input.email)
     } catch {
       setServerError(
-        'No se pudo conectar con el servicio de autenticacion. Revise la conexion e intente de nuevo.'
+        'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.'
       )
       setErrorPulse(true)
     }
@@ -95,13 +95,13 @@ export function ForgotPasswordForm() {
             <AuthBadge>
               <MailCheck className="h-6 w-6" />
             </AuthBadge>
-            <h2 className={AUTH_TITLE}>Revise su correo</h2>
+            <h2 className={AUTH_TITLE}>Revisá tu correo</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-500 auth-short:mt-1">
-              Le enviamos un enlace para restablecer la contraseña. Vence en una hora y solo puede
+              Te enviamos un enlace para restablecer la contraseña. Vence en una hora y solo puede
               usarse una vez.
             </p>
             <p className="mt-3 rounded-xl bg-brand-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600 auth-short:mt-2">
-              ¿No llegó? Revise la carpeta de correo no deseado.
+              ¿No llegó? Revisá la carpeta de correo no deseado.
             </p>
           </div>
 
@@ -119,9 +119,9 @@ export function ForgotPasswordForm() {
             <AuthBadge>
               <KeyRound className="h-6 w-6" />
             </AuthBadge>
-            <h2 className={AUTH_TITLE}>¿Olvidó su contraseña?</h2>
+            <h2 className={AUTH_TITLE}>¿Olvidaste tu contraseña?</h2>
             <p className="mt-1.5 text-sm text-slate-500 auth-short:mt-1 auth-short:text-xs">
-              Le enviaremos un enlace para definir una nueva.
+              Te vamos a enviar un enlace para definir una nueva.
             </p>
           </div>
 
@@ -195,7 +195,7 @@ export function ForgotPasswordForm() {
           <div className="login-enter" style={enterStep(3)}>
             <Link
               href="/login"
-              className="group flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-800"
+              className={`${TOQUE_AMPLIADO} group flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-800`}
             >
               <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-1" />
               Volver a iniciar sesión

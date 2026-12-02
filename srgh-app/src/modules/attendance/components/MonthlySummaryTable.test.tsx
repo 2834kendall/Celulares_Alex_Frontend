@@ -19,7 +19,7 @@ const TARDY: TardyDay = {
   kind: 'entrada',
   time: '08:15',
   diffMinutes: 15,
-  tipo: { nombre: 'Tardia grave', color: '#E11D48' },
+  tipo: { nombre: 'Tardía grave', color: '#E11D48' },
   countsTowardWarning: true,
   markId: 77,
   isJustified: false,
@@ -35,6 +35,7 @@ function makeRow(overrides: Partial<MonthlyEmployeeSummary> = {}): MonthlyEmploy
     ausencias: 0,
     tardyDays: [],
     absentDays: [],
+    absentSecondBlockDays: [],
     justifiedAbsences: [],
     ...overrides,
   }
@@ -69,7 +70,7 @@ describe('<MonthlySummaryTable />', () => {
     )
 
     const fila = screen.getByRole('button', { name: /Ana Perez/ })
-    expect(fila).toHaveTextContent('2 tardias')
+    expect(fila).toHaveTextContent('2 tardías')
     expect(fila).toHaveTextContent('1 ausencia')
   })
 
@@ -102,19 +103,31 @@ describe('<MonthlySummaryTable />', () => {
     const user = userEvent.setup()
     render(<MonthlySummaryTable monthISO="2026-07-01" rows={[ANA_CON_INCIDENCIAS]} />)
 
-    expect(screen.queryByText('Tardia grave')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tardía grave')).not.toBeInTheDocument()
 
     const fila = screen.getByRole('button', { name: /Ana Perez/ })
     await user.click(fila)
 
     expect(fila).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('Tardia grave')).toBeInTheDocument()
+    expect(screen.getByText('Tardía grave')).toBeInTheDocument()
     expect(screen.getByText('+15 min', { exact: false })).toBeInTheDocument()
-    expect(screen.getByText('No vino y no marco')).toBeInTheDocument()
+    expect(screen.getByText('No vino y no marcó')).toBeInTheDocument()
 
     await user.click(fila)
 
-    expect(screen.queryByText('Tardia grave')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tardía grave')).not.toBeInTheDocument()
+  })
+
+  it('una falta al segundo bloque se cuenta y se lee distinta a no haber venido', async () => {
+    const user = userEvent.setup()
+    const row = makeRow({ ausencias: 1, absentSecondBlockDays: ['2026-07-09'] })
+    render(<MonthlySummaryTable monthISO="2026-07-01" rows={[row]} />)
+
+    // Aparece entre quienes tienen incidencias aunque no tenga nada mas.
+    await user.click(screen.getByRole('button', { name: /Ana Perez/ }))
+
+    expect(screen.getByText('No entró al 2.º bloque')).toBeInTheDocument()
+    expect(screen.queryByText('No vino y no marcó')).not.toBeInTheDocument()
   })
 
   it('es solo consulta: muestra lo justificado y no ofrece justificar', async () => {
@@ -134,7 +147,7 @@ describe('<MonthlySummaryTable />', () => {
 
     await user.click(screen.getByRole('button', { name: /Ana Perez/ }))
 
-    expect(screen.getByText('No vino y no marco')).toBeInTheDocument()
+    expect(screen.getByText('No vino y no marcó')).toBeInTheDocument()
     expect(screen.getByText('Cita Médica')).toBeInTheDocument()
     expect(screen.getByText('Ausencia justificada')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Justificar' })).not.toBeInTheDocument()

@@ -120,7 +120,7 @@ function PanelUnavailable({ label }: { label: string }) {
   return (
     <section className={`${CARD} flex min-h-32 items-center justify-center p-5`}>
       <p className="text-center text-sm text-slate-500">
-        No se pudo cargar «{label}». Recargue la página para intentarlo de nuevo.
+        No se pudo cargar «{label}». Recargá la página para intentarlo de nuevo.
       </p>
     </section>
   )
@@ -328,12 +328,12 @@ export default async function DashboardPage({
           )}
         </div>
 
-        <div className="absolute right-4 bottom-0 hidden h-32 w-64 @3xl:block @5xl:h-40 @5xl:w-80">
+        <div className="absolute right-4 bottom-0 hidden h-40 w-80 @5xl:block">
           <DayScene period={period} />
         </div>
 
         {(people.canSee || attendance) && (
-          <div className="relative mt-5 grid grid-cols-1 gap-2.5 @lg:grid-cols-3 @3xl:max-w-md @5xl:max-w-xl">
+          <div className="relative mt-5 grid grid-cols-1 gap-2.5 @2xl:grid-cols-3 @5xl:max-w-2xl">
             {people.canSee && (
               <StatCard
                 icon={Users}

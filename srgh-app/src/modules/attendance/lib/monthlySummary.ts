@@ -16,6 +16,9 @@ import {
   todayInCostaRica,
 } from '@/modules/attendance/lib/time'
 import { marcaTipoSchema } from '@/modules/attendance/types'
+import { groupIntoDayJourney, type RawMark } from '@/modules/attendance/lib/marks'
+import { secondBlockStart } from '@/modules/attendance/lib/secondBlock'
+import { absencePaidFraction } from '@/modules/attendance/lib/absencePaidFraction'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -34,6 +37,8 @@ interface HistorialRow {
 
 interface AssignmentJoin {
   hor_hora_entrada: string
+  hor_hora_entrada_2: string | null
+  hor_hora_salida_2: string | null
 }
 
 interface AssignmentRow {
@@ -72,7 +77,12 @@ interface AusenciaRow {
   aus_historial_laboral_id: number
   aus_fecha_inicio: string
   aus_fecha_fin: string
-  sgrh_cat_tipos_ausencia: { tau_nombre: string; tau_es_intradia: boolean } | null
+  sgrh_cat_tipos_ausencia: {
+    tau_nombre: string
+    tau_es_intradia: boolean
+    tau_requiere_documento_ccss: boolean
+    tau_porcentaje_pago_empleador: number | null
+  } | null
 }
 
 /**
@@ -90,11 +100,17 @@ export type DayForInfractionWithDate = DayForInfraction & {
   finAlmuerzoMarkId: number | null
   /** Motivo de la justificacion de la tardanza al volver del almuerzo. */
   lunchJustificacion: string | null
+  /** mar_id de la entrada del segundo bloque, null si no hay o no la marco (SGRH-110). */
+  secondBlockMarkId: number | null
+  /** Motivo de la justificacion de la tardanza del segundo bloque. */
+  secondBlockJustificacion: string | null
   /**
    * Tipo de la ausencia aprobada que cubre el dia (ej. "Cita Médica"), null
    * si no hay. Es lo que el reporte muestra como "justificada".
    */
   ausenciaTipo: string | null
+  secondBlockAbsenceType?: string | null
+  isSingleDayPaidAbsence?: boolean
 }
 
 export interface EmployeeMonthDays {
@@ -184,7 +200,7 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
       prg_es_feriado,
       prg_hora_entrada_custom,
       prg_hora_salida_custom,
-      sgrh_cat_horarios ( hor_hora_entrada )
+      sgrh_cat_horarios ( hor_hora_entrada, hor_hora_entrada_2, hor_hora_salida_2 )
     `
     )
     .gte('prg_fecha', start)
@@ -218,7 +234,7 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
     ])
 
   if (errAssignments) {
-    return { ok: false, error: 'No se pudo calcular tardias/ausencias del mes.' }
+    return { ok: false, error: 'No se pudieron calcular las tardías y las ausencias del mes.' }
   }
 
   const conDiasAca = Array.from(new Set((assignments ?? []).map((a) => a.prg_historial_laboral_id)))
@@ -243,7 +259,7 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
     : { data: [], error: null }
 
   if (errOtras) {
-    return { ok: false, error: 'No se pudo calcular tardias/ausencias del mes.' }
+    return { ok: false, error: 'No se pudieron calcular las tardías y las ausencias del mes.' }
   }
 
   const conAlgunaProgramacion = new Set((enOtras ?? []).map((p) => p.prg_historial_laboral_id))
@@ -256,6 +272,29 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
     return { ok: true, data: [], tipos }
   }
 
+  // Las marcas de la persona, pero solo las hechas en las sucursales de este
+  // reporte (SGRH-120). Con un bloque por tienda, la entrada de la manana en
+  // otra sucursal no es la del bloque de aca: si se contara, el encargado de
+  // la tienda de la tarde nunca veria que la persona no llego. Mismo criterio
+  // que el Diario, que tambien filtra las marcas por sucursal.
+  let marksQuery = supabase
+    .from('sgrh_marcas_asistencia')
+    .select(
+      'mar_id, mar_historial_laboral_id, mar_tipo, mar_fecha_hora, mar_tardia_justificada, mar_tardia_justificacion'
+    )
+    .in('mar_historial_laboral_id', historyIds)
+    // La entrada y el regreso del almuerzo: las dos marcas que pueden
+    // llegar tarde (SGRH-88). El inicio del almuerzo es desde donde se
+    // cuenta su duracion (SGRH-95). La salida, para saber donde termina
+    // cada bloque y asi cual entrada es la del segundo (SGRH-110).
+    .in('mar_tipo', ['entrada', 'salida', 'inicio_almuerzo', 'fin_almuerzo'])
+    .gte('mar_fecha_hora', `${start} 00:00:00`)
+    .lte('mar_fecha_hora', `${end} 23:59:59`)
+
+  if (sucursalScope !== null) {
+    marksQuery = marksQuery.in('mar_sucursal_id', sucursalScope)
+  }
+
   // El cruce contra el historial acota por empresa y descarta contratos ya
   // cerrados: la programacion queda como historico y sobrevive a la salida
   // del colaborador — sin este filtro se le seguirian contando ausencias a un
@@ -264,6 +303,7 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
     { data: historial, error: errHistorial },
     { data: marks, error: errMarks },
     { data: ausencias, error: errAusencias },
+    { data: blockJustifications, error: blockJustificationsError },
   ] = await Promise.all([
     supabase
       .from('sgrh_historial_laboral')
@@ -279,19 +319,7 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
       .eq('lab_empresa_id', empresaId)
       .is('lab_fecha_fin', null)
       .returns<HistorialRow[]>(),
-    supabase
-      .from('sgrh_marcas_asistencia')
-      .select(
-        'mar_id, mar_historial_laboral_id, mar_tipo, mar_fecha_hora, mar_tardia_justificada, mar_tardia_justificacion'
-      )
-      .in('mar_historial_laboral_id', historyIds)
-      // La entrada y el regreso del almuerzo: las dos marcas que pueden
-      // llegar tarde (SGRH-88). El inicio del almuerzo es desde donde se
-      // cuenta su duracion (SGRH-95).
-      .in('mar_tipo', ['entrada', 'inicio_almuerzo', 'fin_almuerzo'])
-      .gte('mar_fecha_hora', `${start} 00:00:00`)
-      .lte('mar_fecha_hora', `${end} 23:59:59`)
-      .returns<MarkDbRow[]>(),
+    marksQuery.returns<MarkDbRow[]>(),
     // Ausencias aprobadas que se SOLAPAN con el rango (no las contenidas en
     // el): una incapacidad del 28 de junio al 3 de julio cubre dias de julio
     // aunque empiece antes, por eso se compara inicio<=fin_rango y
@@ -299,21 +327,28 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
     supabase
       .from('sgrh_ausencias')
       .select(
-        'aus_historial_laboral_id, aus_fecha_inicio, aus_fecha_fin, sgrh_cat_tipos_ausencia ( tau_nombre, tau_es_intradia )'
+        'aus_historial_laboral_id, aus_fecha_inicio, aus_fecha_fin, sgrh_cat_tipos_ausencia ( tau_nombre, tau_es_intradia, tau_requiere_documento_ccss, tau_porcentaje_pago_empleador )'
       )
       .in('aus_historial_laboral_id', historyIds)
       .eq('aus_estado', 'aprobada')
       .lte('aus_fecha_inicio', end)
       .gte('aus_fecha_fin', start)
       .returns<AusenciaRow[]>(),
+    supabase
+      .from('sgrh_justificaciones_bloque')
+      .select('jbl_historial_laboral_id, jbl_fecha, sgrh_cat_tipos_ausencia ( tau_nombre )')
+      .eq('jbl_empresa_id', empresaId)
+      .in('jbl_historial_laboral_id', historyIds)
+      .gte('jbl_fecha', start)
+      .lte('jbl_fecha', end),
   ])
 
   if (errHistorial) {
     return { ok: false, error: 'No se pudieron cargar los colaboradores.' }
   }
 
-  if (errMarks || errAusencias) {
-    return { ok: false, error: 'No se pudo calcular tardias/ausencias del mes.' }
+  if (errMarks || errAusencias || blockJustificationsError) {
+    return { ok: false, error: 'No se pudieron calcular las tardías y las ausencias del mes.' }
   }
 
   if (historial.length === 0) {
@@ -330,11 +365,41 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
   // es ausencia todavia — recien se sabe al cerrarse esa ventana.
   const nowTime = timeOfDay(nowInCostaRica())
 
+  // Un dia puede tener varios tramos (SGRH-110: uno por sucursal). Para la
+  // asistencia del mes es UN dia: cuenta el tramo que empieza primero, que es
+  // contra el que se mide la primera entrada. Sin esto, faltar un dia de dos
+  // tramos contaba como dos ausencias.
+  const inicioDe = (a: AssignmentRow) =>
+    a.prg_hora_entrada_custom ?? a.sgrh_cat_horarios?.hor_hora_entrada ?? ''
   const assignmentsByHist = new Map<number, AssignmentRow[]>()
+  // Cuando empieza cada bloque del dia, de todos sus tramos: de ahi sale la
+  // hora esperada del segundo (SGRH-110). Clave "historial|fecha".
+  const blockStartsByHistAndDate = new Map<string, (string | null)[]>()
   for (const a of assignments ?? []) {
     if (a.prg_fecha > today) continue
+    if (!a.prg_es_dia_libre && !a.prg_es_feriado) {
+      const key = `${a.prg_historial_laboral_id}|${a.prg_fecha}`
+      const propias = Boolean(a.prg_hora_entrada_custom && a.prg_hora_salida_custom)
+      const cat = a.sgrh_cat_horarios
+      const starts = blockStartsByHistAndDate.get(key) ?? []
+      // "HH:mm", como el resto de horas esperadas del reporte.
+      const hhmm = (hora: string | null | undefined) => (hora ? timeOfDay(hora) : null)
+      starts.push(
+        hhmm(a.prg_hora_entrada_custom ?? cat?.hor_hora_entrada),
+        !propias && cat?.hor_hora_salida_2 ? hhmm(cat.hor_hora_entrada_2) : null
+      )
+      blockStartsByHistAndDate.set(key, starts)
+    }
     const list = assignmentsByHist.get(a.prg_historial_laboral_id) ?? []
-    list.push(a)
+    const mismoDia = list.findIndex((b) => b.prg_fecha === a.prg_fecha)
+    if (mismoDia === -1) {
+      list.push(a)
+    } else if (
+      inicioDe(a) &&
+      (!inicioDe(list[mismoDia]) || inicioDe(a) < inicioDe(list[mismoDia]))
+    ) {
+      list[mismoDia] = a
+    }
     assignmentsByHist.set(a.prg_historial_laboral_id, list)
   }
 
@@ -345,32 +410,61 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
   // Ojo: leer esta tabla exige el permiso AUSENCIAS_READ. Si el rol que abre
   // el panel no lo tiene, RLS no devuelve error — devuelve cero filas, y
   // todo vuelve a contarse como ausencia sin ninguna señal visible.
-  const justifiedDays = new Map<string, string>()
+  const justifiedDays = new Map<string, { name: string; isSingleDayPaid: boolean }>()
   for (const a of ausencias ?? []) {
     // Lactancia y demas intradia se miden en horas dentro de un dia
     // trabajado: no cubren el dia. Antes una lactancia de meses dejaba todos
     // esos dias fuera del calculo, tardias incluidas.
-    if (a.sgrh_cat_tipos_ausencia?.tau_es_intradia) continue
+    const absenceType = a.sgrh_cat_tipos_ausencia
+    if (absenceType?.tau_es_intradia) continue
 
     const from = a.aus_fecha_inicio > start ? a.aus_fecha_inicio : start
     const to = a.aus_fecha_fin < end ? a.aus_fecha_fin : end
 
     for (let d = from; d <= to; d = shiftISODate(d, 1)) {
-      justifiedDays.set(
-        `${a.aus_historial_laboral_id}|${d}`,
-        a.sgrh_cat_tipos_ausencia?.tau_nombre ?? 'Ausencia justificada'
-      )
+      justifiedDays.set(`${a.aus_historial_laboral_id}|${d}`, {
+        name: absenceType?.tau_nombre ?? 'Ausencia justificada',
+        isSingleDayPaid:
+          a.aus_fecha_inicio === a.aus_fecha_fin &&
+          absenceType !== null &&
+          absencePaidFraction(absenceType) > 0,
+      })
     }
   }
+
+  const justifiedBlocks = new Map(
+    (blockJustifications ?? []).map((row) => [
+      `${row.jbl_historial_laboral_id}|${row.jbl_fecha}`,
+      row.sgrh_cat_tipos_ausencia?.tau_nombre ?? 'Ausencia justificada',
+    ])
+  )
 
   // Primera marca valida por (historial, fecha) de cada tipo — mismo
   // criterio de "primera cronologica gana" que groupIntoDayJourney.
   const entradaByHistAndDate = new Map<string, MarcaDelDia>()
   const inicioAlmuerzoByHistAndDate = new Map<string, MarcaDelDia>()
   const finAlmuerzoByHistAndDate = new Map<string, MarcaDelDia>()
+  // Entradas y salidas de cada dia, para armar sus bloques y sacar la entrada
+  // del segundo (SGRH-110), con lo que hace falta para justificarla.
+  const blockMarksByHistAndDate = new Map<string, RawMark[]>()
+  const justificacionByMarkId = new Map<
+    number,
+    { justificada: boolean; justificacion: string | null }
+  >()
   for (const m of marks ?? []) {
     const parsedTipo = marcaTipoSchema.safeParse(m.mar_tipo)
     if (!parsedTipo.success) continue
+
+    if (parsedTipo.data === 'entrada' || parsedTipo.data === 'salida') {
+      const blockKey = `${m.mar_historial_laboral_id}|${dateOfDay(m.mar_fecha_hora)}`
+      const list = blockMarksByHistAndDate.get(blockKey) ?? []
+      list.push({ id: m.mar_id, tipo: parsedTipo.data, fechaHora: m.mar_fecha_hora })
+      blockMarksByHistAndDate.set(blockKey, list)
+      justificacionByMarkId.set(m.mar_id, {
+        justificada: m.mar_tardia_justificada ?? false,
+        justificacion: m.mar_tardia_justificacion,
+      })
+    }
 
     const destino =
       parsedTipo.data === 'entrada'
@@ -406,11 +500,36 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
         const entrada = entradaByHistAndDate.get(`${h.lab_id}|${a.prg_fecha}`) ?? null
         const inicioAlmuerzo = inicioAlmuerzoByHistAndDate.get(`${h.lab_id}|${a.prg_fecha}`) ?? null
         const finAlmuerzo = finAlmuerzoByHistAndDate.get(`${h.lab_id}|${a.prg_fecha}`) ?? null
-        const ausenciaTipo = justifiedDays.get(`${h.lab_id}|${a.prg_fecha}`) ?? null
+        const diaKey = `${h.lab_id}|${a.prg_fecha}`
+        const justifiedDay = justifiedDays.get(diaKey)
+        const secondBlockAbsenceType = justifiedBlocks.get(diaKey) ?? null
+
+        // La entrada del segundo bloque, contra la hora en que ese bloque
+        // empezaba (SGRH-110). Los bloques salen de alternar entrada/salida;
+        // si las marcas no alternan no hay segundo bloque que medir.
+        const secondBlockExpectedStart = secondBlockStart(
+          blockStartsByHistAndDate.get(diaKey) ?? []
+        )
+        const segundaEntradaMarca =
+          groupIntoDayJourney(blockMarksByHistAndDate.get(diaKey) ?? [], { byBlocks: true })
+            .blocks[1]?.entrada ?? null
+        const segundaEntrada = segundaEntradaMarca
+          ? {
+              markId: segundaEntradaMarca.id,
+              time: timeOfDay(segundaEntradaMarca.fechaHora),
+              ...(justificacionByMarkId.get(segundaEntradaMarca.id) ?? {
+                justificada: false,
+                justificacion: null,
+              }),
+            }
+          : null
         return {
           date: a.prg_fecha,
-          isJustifiedAbsence: ausenciaTipo !== null,
-          ausenciaTipo,
+          isJustifiedAbsence: justifiedDay !== undefined,
+          ausenciaTipo: justifiedDay?.name ?? null,
+          isSingleDayPaidAbsence: justifiedDay?.isSingleDayPaid ?? false,
+          isJustifiedSecondBlockAbsence: secondBlockAbsenceType !== null,
+          secondBlockAbsenceType,
           isDayOff: a.prg_es_dia_libre,
           isHoliday: a.prg_es_feriado,
           expectedStart: expectedRaw ? timeOfDay(expectedRaw) : null,
@@ -423,6 +542,21 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
           finAlmuerzoMarkId: finAlmuerzo?.markId ?? null,
           isJustifiedLunchTardiness: finAlmuerzo?.justificada ?? false,
           lunchJustificacion: finAlmuerzo?.justificacion ?? null,
+          secondBlockExpectedStart,
+          entradaCount: (blockMarksByHistAndDate.get(diaKey) ?? []).filter(
+            (m) => m.tipo === 'entrada'
+          ).length,
+          // Hoy el segundo bloque todavia puede estar por empezar: solo se
+          // da por faltado cuando ya paso el minuto de la primera tardia,
+          // igual que el primer bloque (mas abajo, en el filtro del dia).
+          secondBlockDue:
+            a.prg_fecha !== today ||
+            !secondBlockExpectedStart ||
+            classifyTardiness(diffMinutes(nowTime, secondBlockExpectedStart), tipos) !== null,
+          secondBlockEntradaTime: segundaEntrada?.time ?? null,
+          secondBlockMarkId: segundaEntrada?.markId ?? null,
+          isJustifiedSecondBlockTardiness: segundaEntrada?.justificada ?? false,
+          secondBlockJustificacion: segundaEntrada?.justificacion ?? null,
         }
       })
       .filter((day) => {

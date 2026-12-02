@@ -5,6 +5,8 @@ import { PeriodoDetail } from './PeriodoDetail'
 import { quitarFilaPlanilla } from '@/modules/payroll/actions/quitarFilaPlanilla'
 import { marcarDetallePagado } from '@/modules/payroll/actions/marcarDetallePagado'
 import { reenviarComprobante } from '@/modules/payroll/actions/reenviarComprobante'
+import { pagarTodosDelPeriodo } from '@/modules/payroll/actions/pagarTodosDelPeriodo'
+import { cargarEmpleadosDesdeAsistencia } from '@/modules/payroll/actions/cargarEmpleadosDesdeAsistencia'
 import { toast } from 'sonner'
 import { formatCRC } from '@/modules/payroll/lib/format'
 import type { DetalleNominaItem, PeriodoDetalle } from '@/modules/payroll/types'
@@ -30,6 +32,9 @@ vi.mock('@/modules/payroll/actions/cargarEmpleadosDesdeAsistencia', () => ({
 vi.mock('@/modules/payroll/actions/quitarFilaPlanilla', () => ({
   quitarFilaPlanilla: vi.fn(),
 }))
+vi.mock('@/modules/payroll/actions/pagarTodosDelPeriodo', () => ({
+  pagarTodosDelPeriodo: vi.fn(),
+}))
 vi.mock('./DetalleEditForm', () => ({ DetalleEditForm: () => null }))
 vi.mock('./RegistrarIncapacidadForm', () => ({ RegistrarIncapacidadForm: () => null }))
 
@@ -37,6 +42,8 @@ function fila(over: Partial<DetalleNominaItem>): DetalleNominaItem {
   return {
     id: 1,
     historialLaboralId: 1,
+    sucursalId: 2,
+    sucursalNombre: null,
     empleadoNombre: 'Ana Mora',
     empleadoCedula: '1-1111-1111',
     empleadoEmail: 'ana@correo.com',
@@ -89,6 +96,8 @@ function periodo(detalles: DetalleNominaItem[], over: Partial<PeriodoDetalle> = 
     fechaPago: null,
     observaciones: null,
     sucursalNombre: 'Norte',
+    porEmpresa: false,
+    filasOcultas: 0,
     detalles,
     ...over,
   } satisfies PeriodoDetalle
@@ -116,7 +125,7 @@ describe('PeriodoDetail: filas que paga una liquidación', () => {
     expect(screen.getAllByText('En liquidación n.° 55').length).toBeGreaterThan(0)
     expect(screen.getByText('1 fila(s) se pagan en una liquidación')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /se pagan en una liquidación/ }))
-    expect(screen.getByText(/Fabián Rojas: su salario de esta quincena va/)).toBeInTheDocument()
+    expect(screen.getByText(/Fabián Rojas: su salario de esta quincena se paga/)).toBeInTheDocument()
   })
 
   it('no suma la fila a lo que sale del banco por esta planilla', () => {
@@ -179,7 +188,7 @@ describe('PeriodoDetail: avisos desplegables', () => {
 
     const aviso = screen.getByRole('button', { name: /1 empleado\(s\) con días para revisar/ })
     expect(aviso).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Marcas en días sin horario/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguno bloquea el pago/)).not.toBeInTheDocument()
     expect(screen.queryByText(/06\/09\/2026/)).not.toBeInTheDocument()
   })
 
@@ -189,12 +198,12 @@ describe('PeriodoDetail: avisos desplegables', () => {
 
     await userEvent.click(aviso)
     expect(aviso).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(/Marcas en días sin horario/)).toBeInTheDocument()
+    expect(screen.getByText(/Ninguno bloquea el pago/)).toBeInTheDocument()
     expect(screen.getByText(/06\/09\/2026/)).toBeInTheDocument()
 
     await userEvent.click(aviso)
     expect(aviso).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Marcas en días sin horario/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguno bloquea el pago/)).not.toBeInTheDocument()
   })
 
   it('el aviso de marcas incompletas también es desplegable', async () => {
@@ -358,7 +367,7 @@ describe('PeriodoDetail: confirmar antes de pagar o desmarcar', () => {
 
     await userEvent.click(botonEstado('Pendiente'))
 
-    const dialogo = screen.getByRole('alertdialog', { name: '¿Desea pagarle a Ana Mora?' })
+    const dialogo = screen.getByRole('alertdialog', { name: '¿Querés pagarle a Ana Mora?' })
     expect(dialogo).toHaveTextContent(
       `Se registrará el pago de ${monto(356680)} a Ana Mora y se le enviará el comprobante en PDF a ana@correo.com.`
     )
@@ -476,5 +485,309 @@ describe('PeriodoDetail: confirmar antes de pagar o desmarcar', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Desmarcar pago' }))
     expect(marcarDetallePagado).toHaveBeenCalledWith(1, false)
+  })
+})
+
+describe('PeriodoDetail: periodo de toda la empresa', () => {
+  const CENTRO = fila({
+    id: 1,
+    historialLaboralId: 1,
+    empleadoNombre: 'Ana Mora',
+    sucursalId: 2,
+    sucursalNombre: 'Centro',
+    totalAPagar: 100000,
+  })
+  const MALL = fila({
+    id: 2,
+    historialLaboralId: 2,
+    empleadoNombre: 'Luis Vega',
+    sucursalId: 5,
+    sucursalNombre: 'Mall',
+    totalAPagar: 50000,
+    pagado: true,
+  })
+  const MALL_2 = fila({
+    id: 3,
+    historialLaboralId: 3,
+    empleadoNombre: 'Eva Solís',
+    sucursalId: 5,
+    sucursalNombre: 'Mall',
+    totalAPagar: 70000,
+  })
+  const empresa = (detalles: DetalleNominaItem[], over: Partial<PeriodoDetalle> = {}) =>
+    periodo(detalles, { porEmpresa: true, sucursalNombre: 'Toda la empresa', ...over })
+
+  it('muestra la sucursal de cada fila y los subtotales por sucursal', () => {
+    render(
+      <PeriodoDetail periodo={empresa([CENTRO, MALL, MALL_2])} canWrite conceptosManuales={[]} />
+    )
+
+    const tabla = screen.getByRole('table')
+    expect(within(tabla).getByRole('columnheader', { name: 'Sucursal' })).toBeInTheDocument()
+    expect(within(tabla).getAllByText('Mall').length).toBeGreaterThan(0)
+    expect(screen.getByText('Por sucursal')).toBeInTheDocument()
+    // Mall: dos empleados, uno pagado, 50.000 + 70.000.
+    expect(screen.getByText(/2 empleado\(s\) · 1 pagado\(s\)/)).toHaveTextContent(monto(120000))
+  })
+
+  it('el filtro por sucursal acota la tabla y los totales', async () => {
+    render(
+      <PeriodoDetail periodo={empresa([CENTRO, MALL, MALL_2])} canWrite conceptosManuales={[]} />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrar por sucursal' }))
+    await userEvent.click(
+      within(screen.getByRole('option', { name: 'Centro' })).getByRole('button')
+    )
+
+    const filasTabla = within(screen.getByRole('table')).getAllByRole('row')
+    // Encabezado, una fila y totales.
+    expect(filasTabla).toHaveLength(3)
+    expect(screen.getByText('Neto a pagar (Centro)')).toBeInTheDocument()
+    expect(within(filasTabla[1]).getByText('Ana Mora')).toBeInTheDocument()
+  })
+
+  it('una sola sucursal no muestra el filtro', () => {
+    render(<PeriodoDetail periodo={empresa([CENTRO])} canWrite conceptosManuales={[]} />)
+
+    expect(screen.queryByText('Por sucursal')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('table')).getByRole('columnheader', { name: 'Sucursal' })
+    ).toBeInTheDocument()
+  })
+
+  it('avisa cuando hay filas que la cuenta no ve', () => {
+    render(
+      <PeriodoDetail
+        periodo={empresa([CENTRO], { filasOcultas: 4 })}
+        canWrite
+        conceptosManuales={[]}
+      />
+    )
+
+    expect(
+      screen.getByText('Este periodo tiene 4 fila(s) más que no se muestran acá')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Neto a pagar (de tus sucursales)')).toBeInTheDocument()
+  })
+
+  describe('aviso de empleados que faltan', () => {
+    const faltan = { total: 3, nombres: ['Ana Ruiz', 'Beto Mora'] }
+
+    it('dice cuántos faltan y quiénes, y trae un botón para agregarlos', async () => {
+      vi.mocked(cargarEmpleadosDesdeAsistencia).mockResolvedValue({
+        ok: true,
+        agregados: 3,
+        yaEstaban: 1,
+        sinAsistencia: 0,
+        sinSalario: [],
+      })
+      render(
+        <PeriodoDetail
+          periodo={empresa([CENTRO], { empleadosFaltantes: faltan })}
+          canWrite
+          conceptosManuales={[]}
+        />
+      )
+
+      const aviso = screen.getByRole('button', {
+        name: /Faltan 3 empleados activos en este periodo/,
+      })
+      await userEvent.click(aviso)
+      expect(screen.getByText(/Ana Ruiz, Beto Mora y 1 más/)).toBeInTheDocument()
+
+      // Dentro del aviso hay un segundo botón "Agregar empleados que falten".
+      const botones = screen.getAllByRole('button', { name: 'Agregar empleados que falten' })
+      expect(botones).toHaveLength(2)
+      await userEvent.click(botones[0])
+      expect(cargarEmpleadosDesdeAsistencia).toHaveBeenCalledWith(7)
+    })
+
+    it('con uno solo, habla en singular', () => {
+      render(
+        <PeriodoDetail
+          periodo={empresa([CENTRO], { empleadosFaltantes: { total: 1, nombres: ['Zoe Mora'] } })}
+          canWrite
+          conceptosManuales={[]}
+        />
+      )
+
+      expect(screen.getByText('Falta 1 empleado activo en este periodo')).toBeInTheDocument()
+    })
+
+    it('sin faltantes no hay aviso', () => {
+      render(<PeriodoDetail periodo={empresa([CENTRO])} canWrite conceptosManuales={[]} />)
+
+      expect(screen.queryByText(/empleados? activos? en este periodo/)).not.toBeInTheDocument()
+    })
+
+    it('sin permiso de escritura no se ofrece agregar a nadie', () => {
+      render(
+        <PeriodoDetail
+          periodo={empresa([CENTRO], { empleadosFaltantes: faltan })}
+          canWrite={false}
+          conceptosManuales={[]}
+        />
+      )
+
+      expect(screen.queryByText(/empleados activos en este periodo/)).not.toBeInTheDocument()
+    })
+
+    it('con la planilla vacía no se duplica: ya está el botón de cargar empleados', () => {
+      render(
+        <PeriodoDetail
+          periodo={empresa([], { empleadosFaltantes: faltan })}
+          canWrite
+          conceptosManuales={[]}
+        />
+      )
+
+      expect(screen.queryByText(/empleados activos en este periodo/)).not.toBeInTheDocument()
+      expect(screen.getByText('Cargar empleados desde asistencia')).toBeInTheDocument()
+    })
+
+    it('un periodo ya pagado no lo ofrece', () => {
+      render(
+        <PeriodoDetail
+          periodo={empresa([CENTRO], { empleadosFaltantes: faltan, estado: 'pagado' })}
+          canWrite
+          conceptosManuales={[]}
+        />
+      )
+
+      expect(screen.queryByText(/empleados activos en este periodo/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('un periodo de una sucursal no muestra la columna ni el aviso', () => {
+    render(<PeriodoDetail periodo={periodo([CENTRO, MALL_2])} canWrite conceptosManuales={[]} />)
+
+    expect(
+      within(screen.getByRole('table')).queryByRole('columnheader', { name: 'Sucursal' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Por sucursal')).not.toBeInTheDocument()
+  })
+})
+
+describe('PeriodoDetail: pagar a todos', () => {
+  const PENDIENTE_1 = fila({
+    id: 1,
+    historialLaboralId: 1,
+    empleadoNombre: 'Ana Mora',
+    totalAPagar: 100000,
+  })
+  const PENDIENTE_2 = fila({
+    id: 2,
+    historialLaboralId: 2,
+    empleadoNombre: 'Luis Vega',
+    totalAPagar: 50000,
+  })
+  const PAGADA = fila({ id: 3, historialLaboralId: 3, empleadoNombre: 'Eva Solís', pagado: true })
+
+  it('pide confirmación con el total de los que faltan y paga al confirmar', async () => {
+    vi.mocked(pagarTodosDelPeriodo).mockResolvedValue({
+      ok: true,
+      pagados: 2,
+      noPagados: [],
+      enLiquidacion: 0,
+      correosNoEnviados: 0,
+    })
+    render(
+      <PeriodoDetail
+        periodo={periodo([PENDIENTE_1, PENDIENTE_2, PAGADA])}
+        canWrite
+        conceptosManuales={[]}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar a todos' }))
+    const dialogo = screen.getByRole('alertdialog', {
+      name: '¿Querés pagarle a los 2 empleado(s) que faltan?',
+    })
+    expect(dialogo).toHaveTextContent(monto(150000))
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Sí, pagar a todos' }))
+
+    expect(pagarTodosDelPeriodo).toHaveBeenCalledWith(7, null)
+    expect(toast.success).toHaveBeenCalledWith('2 pago(s) registrados.')
+  })
+
+  it('si todas las filas están en ₡0 no dice que se registrará un pago de ₡0', async () => {
+    const EN_CERO_1 = fila({
+      id: 11,
+      historialLaboralId: 11,
+      empleadoNombre: 'Ana Mora',
+      totalAPagar: 0,
+    })
+    const EN_CERO_2 = fila({
+      id: 12,
+      historialLaboralId: 12,
+      empleadoNombre: 'Luis Vega',
+      totalAPagar: 0,
+    })
+    render(
+      <PeriodoDetail periodo={periodo([EN_CERO_1, EN_CERO_2])} canWrite conceptosManuales={[]} />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar a todos' }))
+    const dialogo = screen.getByRole('alertdialog')
+    expect(dialogo).toHaveTextContent('Todas estas filas están en ₡0')
+    expect(dialogo).toHaveTextContent('Se intentará pagar a 2 empleado(s)')
+    expect(dialogo).not.toHaveTextContent('Se registrará el pago de')
+  })
+
+  // Una fila en ₡0 SÍ se paga cuando está justificada (incapacidad, ausencia
+  // sin goce, no vino ningún día): el aviso no puede decir que no se paga.
+  it('el aviso dice que quedan sin pagar las filas en ₡0 SIN justificar', async () => {
+    render(
+      <PeriodoDetail
+        periodo={periodo([PENDIENTE_1, PENDIENTE_2])}
+        canWrite
+        conceptosManuales={[]}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar a todos' }))
+
+    const dialogo = screen.getByRole('alertdialog')
+    expect(dialogo).toHaveTextContent('fila en ₡0 sin justificar')
+    expect(dialogo).not.toHaveTextContent(/fila en ₡0\)/)
+  })
+
+  it('lista los que no se pudieron pagar con su motivo', async () => {
+    vi.mocked(pagarTodosDelPeriodo).mockResolvedValue({
+      ok: true,
+      pagados: 1,
+      noPagados: [{ nombre: 'Luis Vega', motivo: 'Tiene marcas incompletas.' }],
+      enLiquidacion: 0,
+      correosNoEnviados: 0,
+    })
+    render(
+      <PeriodoDetail
+        periodo={periodo([PENDIENTE_1, PENDIENTE_2])}
+        canWrite
+        conceptosManuales={[]}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar a todos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, pagar a todos' }))
+
+    expect(
+      await screen.findByText('1 pago(s) no se pudieron registrar con «Pagar a todos»')
+    ).toBeInTheDocument()
+    expect(toast.warning).toHaveBeenCalled()
+  })
+
+  it('sin pendientes, o sin permiso, no se ofrece', () => {
+    const { unmount } = render(
+      <PeriodoDetail periodo={periodo([PAGADA])} canWrite conceptosManuales={[]} />
+    )
+    expect(screen.queryByRole('button', { name: 'Pagar a todos' })).not.toBeInTheDocument()
+    unmount()
+
+    render(
+      <PeriodoDetail periodo={periodo([PENDIENTE_1])} canWrite={false} conceptosManuales={[]} />
+    )
+    expect(screen.queryByRole('button', { name: 'Pagar a todos' })).not.toBeInTheDocument()
   })
 })

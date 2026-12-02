@@ -266,6 +266,8 @@ export type Database = {
           bia_created_at: string
           bia_dispositivo_id: string | null
           bia_empresa_id: number
+          bia_escaneo_ms: number | null
+          bia_fps: number | null
           bia_id: number
           bia_mejor_distancia: number | null
           bia_mejor_empleado_id: number | null
@@ -276,6 +278,8 @@ export type Database = {
           bia_created_at?: string
           bia_dispositivo_id?: string | null
           bia_empresa_id: number
+          bia_escaneo_ms?: number | null
+          bia_fps?: number | null
           bia_id?: number
           bia_mejor_distancia?: number | null
           bia_mejor_empleado_id?: number | null
@@ -286,6 +290,8 @@ export type Database = {
           bia_created_at?: string
           bia_dispositivo_id?: string | null
           bia_empresa_id?: number
+          bia_escaneo_ms?: number | null
+          bia_fps?: number | null
           bia_id?: number
           bia_mejor_distancia?: number | null
           bia_mejor_empleado_id?: number | null
@@ -786,13 +792,17 @@ export type Database = {
           hor_duracion_break_min: number
           hor_empresa_id: number
           hor_hora_entrada: string
+          hor_hora_entrada_2: string | null
           hor_hora_fin_almuerzo: string
           hor_hora_fin_break: string | null
           hor_hora_inicio_almuerzo: string
           hor_hora_inicio_break: string | null
           hor_hora_salida: string
+          hor_hora_salida_2: string | null
           hor_id: number
           hor_nombre: string
+          hor_sucursal_id: number | null
+          hor_sucursal_id_2: number | null
           hor_tipo_jornada_id: number
         }
         Insert: {
@@ -802,13 +812,17 @@ export type Database = {
           hor_duracion_break_min?: number
           hor_empresa_id: number
           hor_hora_entrada: string
+          hor_hora_entrada_2?: string | null
           hor_hora_fin_almuerzo: string
           hor_hora_fin_break?: string | null
           hor_hora_inicio_almuerzo: string
           hor_hora_inicio_break?: string | null
           hor_hora_salida: string
+          hor_hora_salida_2?: string | null
           hor_id?: never
           hor_nombre: string
+          hor_sucursal_id?: number | null
+          hor_sucursal_id_2?: number | null
           hor_tipo_jornada_id: number
         }
         Update: {
@@ -818,13 +832,17 @@ export type Database = {
           hor_duracion_break_min?: number
           hor_empresa_id?: number
           hor_hora_entrada?: string
+          hor_hora_entrada_2?: string | null
           hor_hora_fin_almuerzo?: string
           hor_hora_fin_break?: string | null
           hor_hora_inicio_almuerzo?: string
           hor_hora_inicio_break?: string | null
           hor_hora_salida?: string
+          hor_hora_salida_2?: string | null
           hor_id?: never
           hor_nombre?: string
+          hor_sucursal_id?: number | null
+          hor_sucursal_id_2?: number | null
           hor_tipo_jornada_id?: number
         }
         Relationships: [
@@ -834,6 +852,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "sgrh_empresas"
             referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "sgrh_cat_horarios_hor_sucursal_id_fkey"
+            columns: ["hor_sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_sucursales"
+            referencedColumns: ["suc_id"]
+          },
+          {
+            foreignKeyName: "sgrh_cat_horarios_hor_sucursal_id_2_fkey"
+            columns: ["hor_sucursal_id_2"]
+            isOneToOne: false
+            referencedRelation: "sgrh_sucursales"
+            referencedColumns: ["suc_id"]
           },
           {
             foreignKeyName: "sgrh_cat_hor_tipo_jornada_id_fkey"
@@ -1606,6 +1638,7 @@ export type Database = {
           org_email_corporativo: string | null
           org_formato_hora: string
           org_horas_anular_pago: number
+          org_nomina_por_empresa: boolean
           org_id: number
           org_logo_url: string | null
           org_nombre_fantasia: string | null
@@ -1627,6 +1660,7 @@ export type Database = {
           org_email_corporativo?: string | null
           org_formato_hora?: string
           org_horas_anular_pago?: number
+          org_nomina_por_empresa?: boolean
           org_id?: never
           org_logo_url?: string | null
           org_nombre_fantasia?: string | null
@@ -1648,6 +1682,7 @@ export type Database = {
           org_email_corporativo?: string | null
           org_formato_hora?: string
           org_horas_anular_pago?: number
+          org_nomina_por_empresa?: boolean
           org_id?: never
           org_logo_url?: string | null
           org_nombre_fantasia?: string | null
@@ -1892,6 +1927,84 @@ export type Database = {
           },
         ]
       }
+      sgrh_justificaciones_bloque: {
+        Row: {
+          jbl_bloque: number
+          jbl_created_at: string
+          jbl_empresa_id: number
+          jbl_fecha: string
+          jbl_fraccion_pagada: number
+          jbl_historial_laboral_id: number
+          jbl_id: number
+          jbl_motivo: string | null
+          jbl_registrado_por_id: number | null
+          jbl_sucursal_id: number
+          jbl_tipo_ausencia_id: number
+        }
+        Insert: {
+          jbl_bloque: number
+          jbl_created_at?: string
+          jbl_empresa_id: number
+          jbl_fecha: string
+          jbl_fraccion_pagada: number
+          jbl_historial_laboral_id: number
+          jbl_id?: never
+          jbl_motivo?: string | null
+          jbl_registrado_por_id?: number | null
+          jbl_sucursal_id: number
+          jbl_tipo_ausencia_id: number
+        }
+        Update: {
+          jbl_bloque?: number
+          jbl_created_at?: string
+          jbl_empresa_id?: number
+          jbl_fecha?: string
+          jbl_fraccion_pagada?: number
+          jbl_historial_laboral_id?: number
+          jbl_id?: never
+          jbl_motivo?: string | null
+          jbl_registrado_por_id?: number | null
+          jbl_sucursal_id?: number
+          jbl_tipo_ausencia_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgrh_justificaciones_bloque_jbl_empresa_id_fkey"
+            columns: ["jbl_empresa_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_empresas"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "sgrh_justificaciones_bloque_jbl_historial_laboral_id_fkey"
+            columns: ["jbl_historial_laboral_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_historial_laboral"
+            referencedColumns: ["lab_id"]
+          },
+          {
+            foreignKeyName: "sgrh_justificaciones_bloque_jbl_registrado_por_id_fkey"
+            columns: ["jbl_registrado_por_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_usuarios"
+            referencedColumns: ["usr_id"]
+          },
+          {
+            foreignKeyName: "sgrh_justificaciones_bloque_jbl_sucursal_id_fkey"
+            columns: ["jbl_sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_sucursales"
+            referencedColumns: ["suc_id"]
+          },
+          {
+            foreignKeyName: "sgrh_justificaciones_bloque_jbl_tipo_ausencia_id_fkey"
+            columns: ["jbl_tipo_ausencia_id"]
+            isOneToOne: false
+            referencedRelation: "sgrh_cat_tipos_ausencia"
+            referencedColumns: ["tau_id"]
+          },
+        ]
+      }
       sgrh_kioscos: {
         Row: {
           kio_created_at: string
@@ -1899,6 +2012,7 @@ export type Database = {
           kio_empresa_id: number
           kio_estado: string
           kio_id: string
+          kio_login: string | null
           kio_nombre: string
           kio_sucursal_id: number
           kio_ultima_actividad: string | null
@@ -1912,6 +2026,7 @@ export type Database = {
           kio_empresa_id: number
           kio_estado?: string
           kio_id?: string
+          kio_login?: string | null
           kio_nombre: string
           kio_sucursal_id: number
           kio_ultima_actividad?: string | null
@@ -1925,6 +2040,7 @@ export type Database = {
           kio_empresa_id?: number
           kio_estado?: string
           kio_id?: string
+          kio_login?: string | null
           kio_nombre?: string
           kio_sucursal_id?: number
           kio_ultima_actividad?: string | null
@@ -2233,6 +2349,7 @@ export type Database = {
           ndt_salario_por_hora: number
           ndt_salario_real_contrato: number | null
           ndt_subsidio_ccss_estimado: number | null
+          ndt_sucursal_id: number
           ndt_total_cargas_patronales: number
           ndt_total_deducciones_obreras: number
         }
@@ -2268,6 +2385,7 @@ export type Database = {
           ndt_salario_por_hora?: number
           ndt_salario_real_contrato?: number | null
           ndt_subsidio_ccss_estimado?: number | null
+          ndt_sucursal_id?: number
           ndt_total_cargas_patronales?: number
           ndt_total_deducciones_obreras?: number
         }
@@ -2303,6 +2421,7 @@ export type Database = {
           ndt_salario_por_hora?: number
           ndt_salario_real_contrato?: number | null
           ndt_subsidio_ccss_estimado?: number | null
+          ndt_sucursal_id?: number
           ndt_total_cargas_patronales?: number
           ndt_total_deducciones_obreras?: number
         }
@@ -2490,7 +2609,7 @@ export type Database = {
           npe_periodo_anio: number
           npe_periodo_mes: number
           npe_quincena: number
-          npe_sucursal_id: number
+          npe_sucursal_id: number | null
         }
         Insert: {
           npe_aprobado_por_id?: number | null
@@ -2506,7 +2625,7 @@ export type Database = {
           npe_periodo_anio: number
           npe_periodo_mes: number
           npe_quincena?: number
-          npe_sucursal_id: number
+          npe_sucursal_id?: number | null
         }
         Update: {
           npe_aprobado_por_id?: number | null
@@ -2522,7 +2641,7 @@ export type Database = {
           npe_periodo_anio?: number
           npe_periodo_mes?: number
           npe_quincena?: number
-          npe_sucursal_id?: number
+          npe_sucursal_id?: number | null
         }
         Relationships: [
           {
@@ -3306,6 +3425,36 @@ export type Database = {
         Args: { p_npe_id: number }
         Returns: undefined
       }
+      empleados_con_contrato_vigente_oculto: {
+        Args: { p_emp_ids: number[] }
+        Returns: number[]
+      }
+      nomina_alcance_relacion: {
+        Args: { p_desde?: string; p_hasta?: string; p_lab_ids: number[] }
+        Returns: {
+          lab_id: number
+          tiene_alcance_oculto: boolean
+          ultimo_corte_liquidado: string | null
+        }[]
+      }
+      nomina_contratos_con_filas_ocultas: {
+        Args: { p_desde?: string; p_hasta?: string; p_lab_ids: number[] }
+        Returns: number[]
+      }
+      nomina_filas_estado: {
+        Args: { p_npe_id: number }
+        Returns: {
+          ndt_fecha_pago: string | null
+          ndt_historial_laboral_id: number
+          ndt_pagado: boolean
+        }[]
+      }
+      nomina_periodo_actual: {
+        Args: { p_npe_id: number }
+        Returns: number | null
+      }
+      normalizar_identificacion: { Args: { p_numero: string }; Returns: string }
+      sucursales_visibles: { Args: never; Returns: number[] }
       get_emp_id: { Args: never; Returns: number }
       get_empresa_id: { Args: never; Returns: number }
       get_rol: { Args: never; Returns: string }
@@ -3315,9 +3464,18 @@ export type Database = {
         Args: { p_bruto_anterior: number; p_calculo: Json; p_ndt_id: number }
         Returns: undefined
       }
+      identificacion_en_uso: { Args: { p_numero: string }; Returns: boolean }
       nomina_asistencia_periodo: {
         Args: { p_desde: string; p_hasta: string; p_lab_ids: number[] }
         Returns: Json
+      }
+      obtener_salarios_historial: {
+        Args: { p_lab_ids: number[] }
+        Returns: {
+          lab_id: number
+          lab_salario_base: number
+          lab_salario_real: number
+        }[]
       }
       registrar_etapa_postulacion: {
         Args: {
@@ -3356,7 +3514,7 @@ export type Database = {
         Returns: string
       }
       sgrh_kiosk_context: {
-        Args: { p_auth: string; p_empresa: number }
+        Args: { p_auth: string; p_empresa: number; p_session?: string }
         Returns: Json
       }
       sgrh_manage_kiosk: {
@@ -3368,6 +3526,10 @@ export type Database = {
           p_id: string
         }
         Returns: string
+      }
+      sgrh_revoke_user_sessions: {
+        Args: { p_auth: string }
+        Returns: undefined
       }
       sgrh_save_branch: {
         Args: {
@@ -3394,6 +3556,14 @@ export type Database = {
         }
         Returns: number
       }
+      sgrh_sesion_vigente: { Args: never; Returns: boolean }
+      sgrh_usuarios_ultimo_acceso_empresa: {
+        Args: { p_empresa_id: number }
+        Returns: {
+          last_sign_in_at: string | null
+          usr_auth_id: string
+        }[]
+      }
       sucursal_visible: { Args: { p_sucursal_id: number }; Returns: boolean }
       terminar_contrato: {
         Args: {
@@ -3406,6 +3576,13 @@ export type Database = {
         Returns: boolean
       }
       tiene_permiso: { Args: { p_codigo: string }; Returns: boolean }
+      verificar_cuenta_pago_duplicada: {
+        Args: { p_cuenta_hmac: string; p_excluir_emp_id?: number }
+        Returns: {
+          duplicada: boolean
+          empleado_nombre: string | null
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

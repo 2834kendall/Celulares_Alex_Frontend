@@ -16,7 +16,7 @@ import {
   type TipoSubsidioRow,
 } from '@/modules/payroll/lib/subsidio'
 import { round2 } from '@/modules/payroll/lib/numeros'
-import { periodoAtrasado } from '@/modules/payroll/lib/estadoPeriodo'
+import { atrasadoParaLaCuenta, periodoAtrasado } from '@/modules/payroll/lib/estadoPeriodo'
 import { getHorasDelPeriodo } from '@/modules/payroll/lib/horasPeriodoData'
 import { lecturaUtilizable } from '@/modules/payroll/lib/horasPeriodo'
 import { marcasCambiaron, origenHoras } from '@/modules/payroll/lib/horasOrigen'
@@ -31,6 +31,18 @@ import { decryptField } from '@/lib/crypto/fieldCrypto'
 import type { DetalleNominaItem, IncapacidadItem, PeriodoDetalle } from '@/modules/payroll/types'
 import { liquidacionesQueCubren } from '@/modules/payroll/lib/liquidacionData'
 import { sucursalLabel } from '@/lib/empresa/marca-label'
+import { ERROR_FILTRO_MARCA, getFiltroMarca } from '@/lib/empresa/contexto-activo'
+import {
+  ETIQUETA_TODA_LA_EMPRESA,
+  esCuentaDeEmpresa,
+  etiquetasDeSucursales,
+  leerFilasEstado,
+} from '@/modules/payroll/lib/alcancePlanilla'
+import { leerEmpleadosQueFaltan } from '@/modules/payroll/lib/empleadosFaltantesData'
+import {
+  fetchSalariosContratos,
+  type SalarioContrato,
+} from '@/lib/employees/fetchSalariosContratos'
 
 interface PeriodoRow {
   npe_id: number
@@ -42,6 +54,8 @@ interface PeriodoRow {
   npe_estado: string
   npe_fecha_pago: string | null
   npe_observaciones: string | null
+  /** null = periodo de toda la empresa. */
+  npe_sucursal_id?: number | null
   sgrh_sucursales: {
     suc_nombre: string | null
     sgrh_marcas_comerciales?: { mco_nombre: string } | null
@@ -51,6 +65,7 @@ interface PeriodoRow {
 interface DetalleRow {
   ndt_id: number
   ndt_historial_laboral_id: number
+  ndt_sucursal_id?: number | null
   ndt_salario_bruto: number
   ndt_total_deducciones_obreras: number
   ndt_total_cargas_patronales: number
@@ -77,8 +92,6 @@ interface DetalleRow {
   sgrh_historial_laboral: {
     lab_fecha_inicio?: string | null
     lab_fecha_fin?: string | null
-    lab_salario_base: number
-    lab_salario_real: number | null
     sgrh_cat_tipos_jornada: { tjo_horas_max_semanales: number | null } | null
     sgrh_empleados: {
       emp_id: number
@@ -124,12 +137,17 @@ export type GetPeriodoDetailResult =
 /**
  * Cabecera del periodo + planilla (un detalle por empleado).
  * RLS garantiza que solo se ven periodos de la empresa del JWT.
+ *
+ * En un periodo de toda la empresa la RLS deja ver solo las filas de las
+ * sucursales de la cuenta, y si hay una marca elegida en el selector se
+ * muestran solo las de esa marca. Cuántas quedan fuera va en `filasOcultas`.
+ * Con `soloDetalleId` (un comprobante) la marca no se aplica.
  */
 export async function getPeriodoDetail(
   periodoId: number,
   opciones: { soloDetalleId?: number } = {}
 ): Promise<GetPeriodoDetailResult> {
-  await requirePermission(PERMISOS.NOMINA_READ)
+  const claims = await requirePermission(PERMISOS.NOMINA_READ)
 
   if (!Number.isInteger(periodoId) || periodoId <= 0) {
     return { ok: false, error: 'Periodo inválido.', notFound: true }
@@ -152,6 +170,7 @@ export async function getPeriodoDetail(
       `
       ndt_id,
       ndt_historial_laboral_id,
+      ndt_sucursal_id,
       ndt_salario_bruto,
       ndt_total_deducciones_obreras,
       ndt_total_cargas_patronales,
@@ -178,8 +197,6 @@ export async function getPeriodoDetail(
       sgrh_historial_laboral (
         lab_fecha_inicio,
         lab_fecha_fin,
-        lab_salario_base,
-        lab_salario_real,
         sgrh_cat_tipos_jornada ( tjo_horas_max_semanales ),
         sgrh_empleados ( emp_id, emp_nombre, emp_apellido_1, emp_apellido_2, emp_numero_identificacion, emp_email_personal )
       )
@@ -206,6 +223,7 @@ export async function getPeriodoDetail(
         npe_estado,
         npe_fecha_pago,
         npe_observaciones,
+        npe_sucursal_id,
         sgrh_sucursales ( suc_nombre, sgrh_marcas_comerciales ( mco_nombre ) )
       `
       )
@@ -236,7 +254,21 @@ export async function getPeriodoDetail(
     return { ok: false, error: 'No se pudo cargar la planilla del periodo.' }
   }
 
-  const filas = detalles ?? []
+  // Periodo de toda la empresa con una marca elegida: solo las filas de las
+  // sucursales de esa marca. Se filtra acá y no en la consulta porque recién
+  // ahora se sabe de qué modelo es el periodo (se leyeron juntos).
+  const porEmpresa = periodo.npe_sucursal_id === null
+  let filas = detalles ?? []
+  if (porEmpresa && soloDetalleId === undefined) {
+    const filtro = await getFiltroMarca()
+    if (filtro.estado === 'error') return { ok: false, error: ERROR_FILTRO_MARCA }
+    if (filtro.estado === 'filtrado') {
+      const deLaMarca = new Set(filtro.sucursalIds)
+      filas = filas.filter(
+        (d: DetalleRow) => typeof d.ndt_sucursal_id === 'number' && deLaMarca.has(d.ndt_sucursal_id)
+      )
+    }
+  }
   const idsDetalle = filas.map((d: DetalleRow) => d.ndt_id)
   const hayFechas = Boolean(periodo.npe_fecha_inicio_periodo && periodo.npe_fecha_fin_periodo)
   const labsConSubsidio = filas
@@ -267,6 +299,9 @@ export async function getPeriodoDetail(
     { data: ausencias, error: errAusencias },
     cubiertas,
     datosPagoDescifrados,
+    etiquetasSucursal,
+    filasDelPeriodo,
+    salariosResult,
   ] = await Promise.all([
     filas.length > 0 && hayFechas
       ? getHorasDelPeriodo(supabase, {
@@ -324,7 +359,45 @@ export async function getPeriodoDetail(
         })
       : null,
     empIds.length > 0 ? leerDatosPago(supabase, empIds) : null,
+    // Nombre de la sucursal de cada fila: solo hace falta cuando el periodo
+    // no tiene una propia.
+    porEmpresa
+      ? etiquetasDeSucursales(
+          supabase,
+          filas
+            .map((d: DetalleRow) => d.ndt_sucursal_id)
+            .filter((id): id is number => typeof id === 'number')
+        )
+      : null,
+    // Cuántas filas tiene el periodo en total, para avisar si esta vista no
+    // las muestra todas. Informativo: si falla, no se avisa.
+    porEmpresa && soloDetalleId === undefined ? leerFilasEstado(supabase, periodoId) : null,
+    filas.length > 0
+      ? fetchSalariosContratos(
+          supabase,
+          filas.map((d: DetalleRow) => d.ndt_historial_laboral_id)
+        )
+      : null,
   ])
+
+  const salariosPorLab = salariosResult?.ok
+    ? salariosResult.data
+    : new Map<number, SalarioContrato>()
+
+  // Quién falta en un periodo de toda la empresa que todavía se puede cargar.
+  // Informativo: si no se puede calcular, la pantalla sale sin el aviso.
+  const empleadosFaltantes =
+    porEmpresa &&
+    soloDetalleId === undefined &&
+    periodo.npe_estado === 'borrador' &&
+    filasDelPeriodo?.ok
+      ? await leerEmpleadosQueFaltan(
+          supabase,
+          claims,
+          { fechaFin: periodo.npe_fecha_fin_periodo },
+          filasDelPeriodo.data
+        )
+      : null
 
   // Montos crudos por concepto (para poder editarlos sin re-subir el Excel, y
   // para mostrar el desglose en el comprobante). Es información
@@ -495,9 +568,10 @@ export async function getPeriodoDetail(
     // contrato vigente se puede editar en cualquier momento, leerlo en vivo
     // haría que corregir un salario moviera los montos de un período ya
     // armado. Sin foto (filas viejas) cae al contrato en vivo.
+    const salarioContrato = salariosPorLab.get(row.ndt_historial_laboral_id)
     const contratoFila = contratoDeLaFila(row, {
-      salarioBaseMensual: row.sgrh_historial_laboral?.lab_salario_base ?? 0,
-      salarioRealMensual: row.sgrh_historial_laboral?.lab_salario_real ?? null,
+      salarioBaseMensual: salarioContrato?.lab_salario_base ?? 0,
+      salarioRealMensual: salarioContrato?.lab_salario_real ?? null,
       horasSemanales:
         row.sgrh_historial_laboral?.sgrh_cat_tipos_jornada?.tjo_horas_max_semanales ?? null,
     })
@@ -619,6 +693,11 @@ export async function getPeriodoDetail(
     return {
       id: row.ndt_id,
       historialLaboralId: row.ndt_historial_laboral_id,
+      sucursalId: row.ndt_sucursal_id ?? null,
+      sucursalNombre:
+        typeof row.ndt_sucursal_id === 'number'
+          ? (etiquetasSucursal?.get(row.ndt_sucursal_id) ?? null)
+          : null,
       empleadoNombre: nombre,
       empleadoCedula: empleado?.emp_numero_identificacion ?? '—',
       empleadoEmail: empleado?.emp_email_personal?.trim() || null,
@@ -679,10 +758,22 @@ export async function getPeriodoDetail(
       fechaInicio: periodo.npe_fecha_inicio_periodo,
       fechaFin: periodo.npe_fecha_fin_periodo,
       estado: periodo.npe_estado,
-      atrasado: periodoAtrasado(periodo.npe_estado, periodo.npe_fecha_fin_periodo),
+      atrasado: atrasadoParaLaCuenta(
+        periodoAtrasado(periodo.npe_estado, periodo.npe_fecha_fin_periodo),
+        { porEmpresa, cuentaDeEmpresa: esCuentaDeEmpresa(claims), filasVisibles: items.length }
+      ),
       fechaPago: periodo.npe_fecha_pago,
       observaciones: periodo.npe_observaciones,
-      sucursalNombre: sucursalLabel(periodo.sgrh_sucursales) ?? '—',
+      sucursalNombre: porEmpresa
+        ? // Un comprobante (una sola fila) dice la sucursal de esa fila.
+          ((soloDetalleId !== undefined ? items[0]?.sucursalNombre : null) ??
+          ETIQUETA_TODA_LA_EMPRESA)
+        : (sucursalLabel(periodo.sgrh_sucursales) ?? '—'),
+      porEmpresa,
+      filasOcultas: filasDelPeriodo?.ok
+        ? Math.max(0, filasDelPeriodo.data.length - items.length)
+        : 0,
+      ...(empleadosFaltantes && empleadosFaltantes.total > 0 ? { empleadosFaltantes } : {}),
       detalles: items,
     },
   }

@@ -27,10 +27,10 @@ export default function KioskLayout({ children }: { children: React.ReactNode })
         2.5.5) porque esto SIEMPRE se opera con el dedo.
       */}
       <div className="absolute right-3 top-3 z-10">
-        <LogoutButton className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-blue-100 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-white hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60" />
+        <LogoutButton className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-blue-100 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-white hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60" />
       </div>
 
-      {children}
+      <main className="contents">{children}</main>
     </div>
   )
 }

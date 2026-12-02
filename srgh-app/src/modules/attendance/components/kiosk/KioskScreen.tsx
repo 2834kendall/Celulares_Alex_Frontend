@@ -20,6 +20,7 @@ import type { ActiveEmployeeOption } from '@/modules/attendance/actions/getActiv
 import { verifyFace } from '@/modules/attendance/actions/verifyFace'
 import { getKioskMarkOptions } from '@/modules/attendance/actions/getKioskMarkOptions'
 import { MARK_LABELS, MARK_TYPES, type MarkType } from '@/modules/attendance/lib/marks'
+import { nowInCostaRica, timeOfDay } from '@/modules/attendance/lib/time'
 import type { EncryptedVector } from '@/modules/attendance/lib/face/faceCrypto'
 import {
   getCurrentCoordinates,
@@ -28,8 +29,14 @@ import {
 import { timeFaceStage } from './face/timing'
 import { getOrCreateDeviceId } from '@/modules/attendance/components/kiosk/deviceId'
 import { useOfflineSync } from '@/modules/attendance/components/kiosk/useOfflineSync'
-import { FaceScan } from '@/modules/attendance/components/kiosk/face/FaceScan'
-import { FORMATO_HORA_DEFAULT, type FormatoHora } from '@/lib/time/formatoHora'
+import {
+  FaceScan,
+  preloadFaceScan,
+  type FaceScanMetrics,
+} from '@/modules/attendance/components/kiosk/face/FaceScan'
+import { FORMATO_HORA_DEFAULT, formatHora, type FormatoHora } from '@/lib/time/formatoHora'
+import { playConfirmationCue, prepareConfirmationCue } from './confirmationCue'
+import { useWakeLock } from './useWakeLock'
 
 interface KioskScreenProps {
   /** Quienes tienen turno hoy en esta sucursal: solo se usa para saber si hay alguien. */
@@ -66,7 +73,7 @@ interface Failure {
 }
 
 const AVISA_AL_ENCARGADO =
-  'Si trabajas aqui, avisa al encargado para que registre tu marca desde el panel.'
+  'Si trabajás aquí, avisá al encargado para que registre tu marca desde el panel.'
 
 const FAILURES = {
   noReconocido: {
@@ -76,12 +83,12 @@ const FAILURES = {
   dudoso: {
     titulo: 'No pudimos confirmar tu identidad',
     detalle:
-      'Mira de frente a la camara, con buena luz y sin nada que tape tu cara, e intenta de nuevo.',
+      'Mirá de frente a la cámara, con buena luz y sin nada que tape tu cara, e intentá de nuevo.',
   },
   foto: {
     titulo: 'Necesitamos a la persona',
     detalle:
-      'La camara esta viendo una imagen, no a una persona. Marca mirando directo a la camara.',
+      'La cámara está viendo una imagen, no a una persona. Marcá mirando directo a la cámara.',
   },
 } satisfies Record<string, Failure>
 
@@ -175,8 +182,20 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
 
   const { isOnline, pendingCount, discardedCount, submitMark } = useOfflineSync()
   const now = useClock()
+  useWakeLock()
 
   const faceConfigured = Boolean(process.env.NEXT_PUBLIC_FACE_VECTOR_KEY)
+
+  useEffect(() => {
+    if (!faceConfigured || employees.length === 0) return
+    const preload = () => preloadFaceScan(false)
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preload, { timeout: 2000 })
+      return () => window.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(preload, 500)
+    return () => window.clearTimeout(timer)
+  }, [faceConfigured, employees.length])
 
   const reset = useCallback(() => {
     coordinatesRequest.current += 1
@@ -227,7 +246,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
   }, [failure, reset])
 
   const handleFaceEmbedding = useCallback(
-    async (payload: EncryptedVector) => {
+    async (payload: EncryptedVector, metrics?: FaceScanMetrics) => {
       setVerifying(true)
 
       try {
@@ -235,6 +254,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
           verifyFace({
             vector: payload,
             dispositivoId: getOrCreateDeviceId() || null,
+            ...(metrics && { metricas: { escaneoMs: metrics.scanMs, fps: metrics.fps } }),
           })
         )
 
@@ -267,7 +287,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
       } catch {
         setFailure({
           titulo: 'No pudimos verificarte',
-          detalle: `No se pudo completar la verificacion. Intenta de nuevo. ${AVISA_AL_ENCARGADO}`,
+          detalle: `No se pudo completar la verificación. Intentá de nuevo. ${AVISA_AL_ENCARGADO}`,
         })
       } finally {
         setVerifying(false)
@@ -278,7 +298,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
 
   const handleFaceUnavailable = useCallback((reason: string) => {
     setFailure({
-      titulo: 'La camara no esta disponible',
+      titulo: 'La cámara no está disponible',
       detalle: `${reason} ${AVISA_AL_ENCARGADO}`,
     })
   }, [])
@@ -295,6 +315,8 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     marking.current = true
     setSubmittingTipo(tipo)
     const coords = coordinates.current
+    const eventTime = nowInCostaRica()
+    prepareConfirmationCue()
 
     try {
       const outcome = await timeFaceStage('mark', () =>
@@ -305,16 +327,13 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
           longitud: coords?.longitud ?? null,
           dispositivoId: getOrCreateDeviceId() || null,
           ticketFacial: verified.ticket,
+          fechaHora: eventTime,
         })
       )
 
       if (outcome.queued) {
-        toast.success('Marca guardada. Se enviara al servidor cuando regrese el internet.')
-        setSuccessLabel(`${MARK_LABELS[tipo]} registrada`)
-        return
-      }
-
-      if (!outcome.result.ok) {
+        toast.success('Marca guardada. Se enviará al servidor cuando regrese el internet.')
+      } else if (!outcome.result.ok) {
         toast.error(outcome.result.error)
         // Lo mas probable es que la jornada cambio en el medio: se vuelve a
         // preguntar para no dejar botones viejos.
@@ -322,9 +341,14 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
         return
       }
 
-      setSuccessLabel(`${MARK_LABELS[tipo]} registrada`)
+      const ending = tipo === 'entrada' || tipo === 'salida' ? 'a' : 'o'
+      const verb = outcome.queued ? 'guardad' : 'registrad'
+      setSuccessLabel(
+        `${MARK_LABELS[tipo]} ${verb}${ending} · ${formatHora(timeOfDay(eventTime), formatoHora)}`
+      )
+      playConfirmationCue()
     } catch {
-      toast.error('No se pudo guardar la marca en este dispositivo. Intenta de nuevo.')
+      toast.error('No se pudo guardar la marca en este dispositivo. Intentá de nuevo.')
     } finally {
       marking.current = false
       setSubmittingTipo(null)
@@ -347,7 +371,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
           icon={CalendarOff}
           tone="slate"
           titulo="Hoy no hay turnos en esta sucursal"
-          detalle="Si deberias estar trabajando, avisa al encargado para que revise la programacion."
+          detalle="Si deberías estar trabajando, avisá al encargado para que revise la programación."
         />
       )
     }
@@ -358,7 +382,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
           icon={CheckCircle2}
           tone="emerald"
           titulo={successLabel}
-          detalle={verified?.fullName ?? ''}
+          employeeName={verified?.fullName}
         />
       )
     }
@@ -384,7 +408,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
         <StatusPanel
           icon={WifiOff}
           tone="amber"
-          titulo="Sin conexion"
+          titulo="Sin conexión"
           detalle={`El reconocimiento facial necesita internet. ${AVISA_AL_ENCARGADO}${pendientes}`}
         />
       )
@@ -395,8 +419,8 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
         <StatusPanel
           icon={AlertTriangle}
           tone="amber"
-          titulo="Face ID no esta configurado"
-          detalle="Este kiosco no puede marcar asistencia hasta que se configure el reconocimiento facial. Avisa al encargado."
+          titulo="Face ID no está configurado"
+          detalle="Este kiosco no puede marcar asistencia hasta que se configure el reconocimiento facial. Avisá al encargado."
         />
       )
     }
@@ -463,7 +487,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     return (
       <div className="flex flex-col items-center gap-4 text-center">
         <div>
-          <p className="text-xl font-bold text-slate-900 sm:text-2xl">Mira a la camara</p>
+          <p className="text-xl font-bold text-slate-900 sm:text-2xl">Mirá a la cámara</p>
           <p className="mt-1 text-sm text-slate-500 sm:text-base">
             {verifying ? 'Verificando tu rostro…' : 'Te reconocemos en un momento.'}
           </p>
@@ -494,7 +518,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
         <div className="flex max-w-full items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-center text-sm font-semibold text-rose-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="min-w-0">
-            {discardedCount} marca{discardedCount === 1 ? '' : 's'} sin registrar — avisa al
+            {discardedCount} marca{discardedCount === 1 ? '' : 's'} sin registrar — avisá al
             encargado
           </span>
         </div>
@@ -519,12 +543,14 @@ function StatusPanel({
   tone,
   titulo,
   detalle,
+  employeeName,
   children,
 }: {
   icon: IconComponent
   tone: keyof typeof TONES
   titulo: string
-  detalle: string
+  detalle?: string
+  employeeName?: string
   children?: React.ReactNode
 }) {
   return (
@@ -537,6 +563,11 @@ function StatusPanel({
       <div>
         <p className="text-2xl font-bold text-slate-900 sm:text-3xl">{titulo}</p>
         {detalle && <p className="mx-auto mt-2 max-w-sm text-base text-slate-600">{detalle}</p>}
+        {employeeName && (
+          <p className="mx-auto mt-2 max-w-sm text-2xl font-bold text-slate-900 sm:text-3xl">
+            {employeeName}
+          </p>
+        )}
       </div>
       {children}
     </div>

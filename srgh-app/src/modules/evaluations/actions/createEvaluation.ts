@@ -11,6 +11,7 @@ import {
   serializeNotes,
 } from '@/modules/evaluations/lib/scoring'
 import { evaluationSchema, type EvaluationInput } from '@/modules/evaluations/types'
+import { todayInCostaRica } from '@/modules/attendance/lib/time'
 
 export type CreateEvaluationResult = { ok: true; id: number } | { ok: false; error: string }
 
@@ -18,14 +19,14 @@ export async function createEvaluation(input: EvaluationInput): Promise<CreateEv
   const parsed = evaluationSchema.safeParse(input)
 
   if (!parsed.success) {
-    return { ok: false, error: 'Datos de la evaluacion invalidos.' }
+    return { ok: false, error: 'Datos de la evaluación inválidos.' }
   }
 
   const claims = await requirePermission(PERMISOS.EVALUACIONES_WRITE)
   const meta = claims.app_metadata as { empresa_id?: number; usr_id?: number }
 
   if (!meta.empresa_id || !meta.usr_id) {
-    return { ok: false, error: 'No se pudo determinar la sesion del evaluador.' }
+    return { ok: false, error: 'No se pudo determinar la sesión del evaluador.' }
   }
 
   const supabase = await createClient()
@@ -39,7 +40,7 @@ export async function createEvaluation(input: EvaluationInput): Promise<CreateEv
     .single()
 
   if (historialError || !historial) {
-    return { ok: false, error: 'El colaborador seleccionado no es valido.' }
+    return { ok: false, error: 'El colaborador seleccionado no es válido.' }
   }
 
   const applicable = parsed.data.scores.filter((s) => !s.noAplica && s.puntaje !== null)
@@ -53,7 +54,10 @@ export async function createEvaluation(input: EvaluationInput): Promise<CreateEv
       eve_historial_laboral_id: historial.lab_id,
       eve_sucursal_id: historial.lab_sucursal_id,
       eve_evaluador_id: meta.usr_id,
-      eve_fecha_evaluacion: new Date().toISOString().slice(0, 10),
+      // Fecha de Costa Rica, no la UTC: evaluar a las 7 p. m. guardaba el dia
+      // siguiente, porque toISOString() ya habia cruzado la medianoche en UTC
+      // (QA, SGRH-115).
+      eve_fecha_evaluacion: todayInCostaRica(),
       eve_tipo_periodo: formatPeriod(parsed.data.periodoInicio, parsed.data.periodoFin),
       eve_estado: 'completada',
       eve_promedio_final: promedio,
@@ -68,7 +72,7 @@ export async function createEvaluation(input: EvaluationInput): Promise<CreateEv
     .single()
 
   if (evalError || !evaluacion) {
-    return { ok: false, error: 'No se pudo registrar la evaluacion.' }
+    return { ok: false, error: 'No se pudo registrar la evaluación.' }
   }
 
   const { error: resultsError } = await supabase.from('sgrh_evaluacion_resultados').insert(

@@ -10,6 +10,7 @@ const VALID_INPUT = { password: 'Secreto1234!', confirmPassword: 'Secreto1234!' 
 
 function mockAuth({
   claims = { app_metadata: { permisos: ['EMPLEADOS_READ'] } } as unknown,
+  sessionActive = true,
   updateError = null as unknown,
 } = {}) {
   const client = {
@@ -17,6 +18,7 @@ function mockAuth({
       getClaims: vi.fn(async () => ({ data: claims ? { claims } : null })),
       updateUser: vi.fn(async () => ({ data: {}, error: updateError })),
     },
+    rpc: vi.fn(async () => ({ data: sessionActive, error: null })),
   }
   mockCreateClient.mockResolvedValue(client as unknown as Awaited<ReturnType<typeof createClient>>)
   return client
@@ -48,7 +50,19 @@ describe('resetPassword (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'El enlace de recuperación expiró. Solicite uno nuevo desde la pantalla de acceso.',
+      error: 'El enlace de recuperación expiró. Pedí uno nuevo desde la pantalla de acceso.',
+    })
+    expect(client.auth.updateUser).not.toHaveBeenCalled()
+  })
+
+  it('rechaza si el usuario fue desactivado o su sesión fue revocada en BD', async () => {
+    const client = mockAuth({ sessionActive: false })
+
+    const result = await resetPassword(VALID_INPUT)
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'El enlace de recuperación expiró. Pedí uno nuevo desde la pantalla de acceso.',
     })
     expect(client.auth.updateUser).not.toHaveBeenCalled()
   })
@@ -90,7 +104,7 @@ describe('resetPassword (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'La contraseña es demasiado débil. Use una combinación más segura.',
+      error: 'La contraseña es demasiado débil. Usá una combinación más segura.',
     })
   })
 
@@ -101,7 +115,7 @@ describe('resetPassword (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'No se pudo guardar la contraseña. Intente de nuevo.',
+      error: 'No se pudo guardar la contraseña. Intentá de nuevo.',
     })
   })
 })

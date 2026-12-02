@@ -10,6 +10,7 @@ const VALID_INPUT = { password: 'Secreto1234!', confirmPassword: 'Secreto1234!' 
 
 function mockAuth({
   claims = { app_metadata: { permisos: ['EMPLEADOS_READ'] } } as unknown,
+  sessionActive = true,
   updateError = null as unknown,
 } = {}) {
   const client = {
@@ -17,6 +18,7 @@ function mockAuth({
       getClaims: vi.fn(async () => ({ data: claims ? { claims } : null })),
       updateUser: vi.fn(async () => ({ data: {}, error: updateError })),
     },
+    rpc: vi.fn(async () => ({ data: sessionActive, error: null })),
   }
   mockCreateClient.mockResolvedValue(client as unknown as Awaited<ReturnType<typeof createClient>>)
   return client
@@ -41,7 +43,19 @@ describe('activateAccount (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'El enlace de activación expiró. Solicite que le reenvíen la invitación.',
+      error: 'El enlace de activación expiró. Pedí que te reenvíen la invitación.',
+    })
+    expect(client.auth.updateUser).not.toHaveBeenCalled()
+  })
+
+  it('rechaza si el usuario fue desactivado o su sesión fue revocada en BD', async () => {
+    const client = mockAuth({ sessionActive: false })
+
+    const result = await activateAccount(VALID_INPUT)
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'El enlace de activación expiró. Pedí que te reenvíen la invitación.',
     })
     expect(client.auth.updateUser).not.toHaveBeenCalled()
   })
@@ -91,7 +105,7 @@ describe('activateAccount (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'La contraseña es demasiado débil. Use una combinación más segura.',
+      error: 'La contraseña es demasiado débil. Usá una combinación más segura.',
     })
   })
 
@@ -102,7 +116,7 @@ describe('activateAccount (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'No se pudo guardar la contraseña. Intente de nuevo.',
+      error: 'No se pudo guardar la contraseña. Intentá de nuevo.',
     })
   })
 })

@@ -1,8 +1,9 @@
 'use client'
 
+import { TextoPlegable } from '@/components/ui/TextoPlegable'
 import { useConfirmLeave } from '@/hooks/useUnsavedChanges'
 
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -46,12 +47,20 @@ import { refrescarHorasAsistencia } from '@/modules/payroll/actions/refrescarHor
 import { recalcularPeriodoDesdeAsistencia } from '@/modules/payroll/actions/recalcularPeriodoDesdeAsistencia'
 import { cargarEmpleadosDesdeAsistencia } from '@/modules/payroll/actions/cargarEmpleadosDesdeAsistencia'
 import { quitarFilaPlanilla } from '@/modules/payroll/actions/quitarFilaPlanilla'
+import { pagarTodosDelPeriodo } from '@/modules/payroll/actions/pagarTodosDelPeriodo'
+import { SelectMenu } from '@/components/ui/SelectMenu'
 import { AvisoDesplegable } from './AvisoDesplegable'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DetalleEditForm } from './DetalleEditForm'
 import { RegistrarIncapacidadForm } from './RegistrarIncapacidadForm'
 import { ICON_CONTROL_BASE, ICON_CONTROL_TONES, IconButton } from '@/components/ui/IconButton'
-import { META_LABEL, TABLE_DESKTOP_WRAP, TABLE_TH, TABLE_TH_RIGHT } from '@/components/ui/styles'
+import {
+  META_LABEL,
+  TABLE_DESKTOP_WRAP,
+  TABLE_TH,
+  TABLE_TH_RIGHT,
+  TOQUE_AMPLIADO,
+} from '@/components/ui/styles'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/lib/utils/cn'
 
@@ -152,7 +161,7 @@ function DesgloseHoras({ detalle: d }: { detalle: DetalleNominaItem }) {
                 <td className="py-1.5 pr-3 text-right tabular-nums">
                   {dia.horasExtra > 0 ? formatHoras(dia.horasExtra) : '—'}
                 </td>
-                <td className="py-1.5 text-[11px]">
+                <td className="py-1.5 text-xs">
                   {textoJustificacion(dia) && (
                     <span className="block text-emerald-700">{textoJustificacion(dia)}</span>
                   )}
@@ -176,9 +185,9 @@ function DesgloseHoras({ detalle: d }: { detalle: DetalleNominaItem }) {
 
       {(d.horasExtraPorTopeSemanal ?? 0) > 0 && (
         <p className="mt-2 text-[11px] font-medium text-amber-700">
-          {formatHoras(d.horasExtraPorTopeSemanal ?? 0)} h pasan de ordinarias a extra porque la
-          semana superó el máximo de la jornada del contrato (Art. 136 del Código de Trabajo). Por
-          eso el día a día no suma lo mismo que el total.
+          {formatHoras(d.horasExtraPorTopeSemanal ?? 0)} h pasan a extra: la semana superó la
+          jornada máxima del contrato (Art. 136 del Código de Trabajo). Por eso el día a día no suma
+          el total.
         </p>
       )}
       <p className="mt-2 text-[11px] text-slate-400">
@@ -228,7 +237,7 @@ function textoCuenta(d: DetalleNominaItem): string {
   if (d.numeroCuenta) {
     return `${d.bancoNombre ? d.bancoNombre + ' · ' : ''}${formatIban(d.numeroCuenta)}`
   }
-  if (d.cuentaIlegible) return 'Cuenta registrada, ilegible — avisa a soporte'
+  if (d.cuentaIlegible) return 'Cuenta registrada, ilegible — avisá a soporte'
   return 'Sin cuenta IBAN registrada'
 }
 
@@ -282,6 +291,12 @@ function filaVacia(d: DetalleNominaItem): boolean {
   )
 }
 
+/** "Ana Mora, Luis Soto y 3 más" para el aviso de empleados que faltan. */
+function nombresQueFaltan(f: { total: number; nombres: string[] }): string {
+  const resto = f.total - f.nombres.length
+  return resto > 0 ? `${f.nombres.join(', ')} y ${resto} más` : f.nombres.join(', ')
+}
+
 /**
  * Cabecera del periodo + tabla de planilla. La edición manual de ingresos
  * (BASE, FERIADO, COMISION, HORAS_EXTRA, AJUSTE) solo se ofrece mientras el
@@ -314,6 +329,39 @@ export function PeriodoDetail({
   } | null>(null)
 
   const puedeEditar = canWrite && periodo.estado === 'borrador'
+
+  // Periodo de toda la empresa: las filas son de varias sucursales. El filtro
+  // acota la tabla, los avisos y los totales a una; "Todas" es lo que ve la
+  // cuenta (sus sucursales y, con una marca elegida, las de esa marca).
+  const [sucursalFiltro, setSucursalFiltro] = useState<number | null>(null)
+  const [pagandoTodos, setPagandoTodos] = useState(false)
+  const [confirmandoPagarTodos, setConfirmandoPagarTodos] = useState(false)
+  const [noPagados, setNoPagados] = useState<{ nombre: string; motivo: string }[]>([])
+  const sucursalesDelPeriodo = useMemo(() => {
+    const porId = new Map<number, string>()
+    for (const d of periodo.detalles) {
+      if (d.sucursalId !== null && !porId.has(d.sucursalId)) {
+        porId.set(d.sucursalId, d.sucursalNombre ?? `Sucursal ${d.sucursalId}`)
+      }
+    }
+    return [...porId.entries()]
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  }, [periodo.detalles])
+  const variasSucursales = periodo.porEmpresa && sucursalesDelPeriodo.length > 1
+  // Si la sucursal filtrada ya no tiene filas (se quitó la última), vuelve a "Todas".
+  const sucursalActiva =
+    variasSucursales && sucursalesDelPeriodo.some((s) => s.id === sucursalFiltro)
+      ? sucursalFiltro
+      : null
+  const detallesVista =
+    sucursalActiva === null
+      ? periodo.detalles
+      : periodo.detalles.filter((d) => d.sucursalId === sucursalActiva)
+  const nombreSucursalActiva =
+    sucursalesDelPeriodo.find((s) => s.id === sucursalActiva)?.nombre ?? null
+  /** Columnas de la tabla de escritorio: una más cuando se muestra la sucursal. */
+  const columnasTabla = periodo.porEmpresa ? 11 : 10
   // Con alguna fila para quitar, las demás dejan el hueco de ese botón para
   // que las acciones queden alineadas en columna.
   const hayFilasVacias = puedeEditar && periodo.detalles.some(filaVacia)
@@ -356,8 +404,9 @@ export function PeriodoDetail({
   }
 
   /**
-   * Trae a los empleados activos de la sucursal que todavía no están en el
-   * periodo, con las horas de la asistencia. A los que ya están no les toca
+   * Trae a los empleados activos que todavía no están en el periodo (de la
+   * sucursal del periodo o, en uno de toda la empresa, de las que ve la
+   * cuenta), con las horas de la asistencia. A los que ya están no les toca
    * nada: sus montos pueden estar editados a mano.
    */
   async function handleCargarEmpleados() {
@@ -371,7 +420,11 @@ export function PeriodoDetail({
     }
 
     if (result.agregados === 0) {
-      toast.info('Todos los empleados activos de la sucursal ya están en este periodo.')
+      toast.info(
+        periodo.porEmpresa
+          ? 'Todos los empleados activos de las sucursales que ves ya están en este periodo.'
+          : 'Todos los empleados activos de la sucursal ya están en este periodo.'
+      )
       return
     }
 
@@ -381,6 +434,44 @@ export function PeriodoDetail({
         : ''
     toast.success(`${result.agregados} empleado(s) agregados desde la asistencia.${aviso}`)
     if (result.avisoAusencias) toast.warning(result.avisoAusencias)
+    router.refresh()
+  }
+
+  /**
+   * Paga de una vez a todos los que faltan en la vista actual. Cada fila pasa
+   * por las mismas revisiones que su botón de pagar; las que no pasan quedan
+   * sin pagar y se listan con su motivo.
+   */
+  async function handlePagarTodos() {
+    setConfirmandoPagarTodos(false)
+    setPagandoTodos(true)
+    const result = await pagarTodosDelPeriodo(periodo.id, sucursalActiva)
+    setPagandoTodos(false)
+
+    if (!result.ok) {
+      toast.error(result.error)
+      return
+    }
+
+    setNoPagados(result.noPagados)
+    const partes = [`${result.pagados} pago(s) registrados.`]
+    if (result.correosNoEnviados > 0) {
+      partes.push(
+        `A ${result.correosNoEnviados} no se le pudo enviar el comprobante por correo: reenvialo desde su fila.`
+      )
+    }
+    if (result.noPagados.length > 0) {
+      partes.push(
+        `${result.noPagados.length} no se pudieron pagar: el detalle está arriba de la tabla.`
+      )
+    }
+    if (result.noPagados.length > 0 || result.correosNoEnviados > 0) {
+      toast.warning(partes.join(' '), { duration: 15_000 })
+    } else if (result.pagados === 0) {
+      toast.info('No había pagos pendientes en esta vista.')
+    } else {
+      toast.success(partes.join(' '))
+    }
     router.refresh()
   }
 
@@ -478,11 +569,27 @@ export function PeriodoDetail({
   // Filas cuyo salario ya va en una liquidación (salario pendiente del mes
   // de salida): no se pagan por esta planilla, así que no suman a los
   // totales ni generan avisos de "corregí antes de pagar".
-  const enLiquidacion = periodo.detalles.filter((d) => d.liquidacionQueLaPaga !== null)
-  const filasDelPago = periodo.detalles.filter((d) => d.liquidacionQueLaPaga === null)
+  const enLiquidacion = detallesVista.filter((d) => d.liquidacionQueLaPaga !== null)
+  const filasDelPago = detallesVista.filter((d) => d.liquidacionQueLaPaga === null)
+  const pendientesDePago = filasDelPago.filter((d) => !d.pagado)
+  // Subtotales por sucursal (siempre de todo lo que ve la cuenta, sin el
+  // filtro de arriba): cuántos hay, cuántos faltan y cuánto suma cada una.
+  const subtotalesPorSucursal = variasSucursales
+    ? sucursalesDelPeriodo.map((s) => {
+        const filas = periodo.detalles.filter(
+          (d) => d.sucursalId === s.id && d.liquidacionQueLaPaga === null
+        )
+        return {
+          ...s,
+          empleados: filas.length,
+          pagados: filas.filter((d) => d.pagado).length,
+          totalAPagar: filas.reduce((sum, d) => sum + d.totalAPagar, 0),
+        }
+      })
+    : []
 
-  // Los totales se calculan sobre todos los detalles del periodo, no solo
-  // sobre la página visible — son un resumen del periodo completo.
+  // Los totales se calculan sobre todos los detalles de la vista (el periodo,
+  // o la sucursal filtrada), no solo sobre la página visible.
   const totalBruto = filasDelPago.reduce((sum, d) => sum + d.salarioBruto, 0)
   // Empleados a los que no se les puede marcar el pago todavía: sus marcas del
   // periodo están incompletas, así que las horas calculadas están cortas.
@@ -528,7 +635,7 @@ export function PeriodoDetail({
   const totalAPagar = filasDelPago.reduce((sum, d) => sum + d.totalAPagar, 0)
 
   const { page, totalPages, paginatedItems, goToPreviousPage, goToNextPage } = usePagination(
-    periodo.detalles,
+    detallesVista,
     8
   )
 
@@ -575,9 +682,9 @@ export function PeriodoDetail({
           disabled={refrescandoId === d.id}
           title={
             filaEnCero(d)
-              ? 'Esta fila tiene horas pero está en ₡0. Recalcula el salario desde la asistencia.'
+              ? 'Esta fila tiene horas pero está en ₡0. Recalculá el salario desde la asistencia.'
               : !nuevas
-                ? `El salario guardado ya no corresponde; con la regla actual es ${formatCRC(d.baseEsperado ?? 0)} de base y ${formatCRC(d.ajusteEsperado ?? 0)} de ajuste. Recalcula esta fila.`
+                ? `El salario guardado ya no corresponde; con la regla actual es ${formatCRC(d.baseEsperado ?? 0)} de base y ${formatCRC(d.ajusteEsperado ?? 0)} de ajuste. Recalculá esta fila.`
                 : `La asistencia dice ${formatHoras(nuevas.horas)} h${
                     nuevas.horasExtra > 0 ? ` y ${formatHoras(nuevas.horasExtra)} h extra` : ''
                   }. Recalcula esta fila con esas horas.`
@@ -622,7 +729,7 @@ export function PeriodoDetail({
         type="button"
         onClick={() => setConfirmandoPago(d)}
         disabled={pagandoId === d.id}
-        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold outline-none ring-1 ring-inset transition active:scale-95 motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 disabled:cursor-not-allowed disabled:opacity-60 ${
+        className={`${TOQUE_AMPLIADO} inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold outline-none ring-1 ring-inset transition active:scale-95 motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-brand-500/60 disabled:cursor-not-allowed disabled:opacity-60 ${
           d.pagado
             ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
             : 'bg-slate-50 text-slate-600 ring-slate-200 hover:bg-slate-100'
@@ -739,25 +846,33 @@ export function PeriodoDetail({
     )
   }
 
+  // Si la vista no es todo el periodo (sucursales que la cuenta no ve, otra
+  // marca, o el filtro de sucursal), los totales lo dicen.
+  const deLaVista =
+    nombreSucursalActiva !== null
+      ? ` (${nombreSucursalActiva})`
+      : periodo.filasOcultas > 0
+        ? ' (de tus sucursales)'
+        : ''
   const resumen = [
     {
       key: 'empleados',
       icon: Users,
-      label: 'Empleados en planilla',
-      value: String(periodo.detalles.length),
+      label: `Empleados en planilla${deLaVista}`,
+      value: String(detallesVista.length),
       tone: 'bg-brand-50 text-brand-600',
     },
     {
       key: 'bruto',
       icon: Banknote,
-      label: 'Salario bruto total',
+      label: `Salario bruto total${deLaVista}`,
       value: formatCRC(totalBruto),
       tone: 'bg-slate-100 text-slate-600',
     },
     {
       key: 'neto',
       icon: CalendarDays,
-      label: 'Neto a pagar',
+      label: `Neto a pagar${deLaVista}`,
       value: formatCRC(totalNeto),
       tone: 'bg-emerald-50 text-emerald-600',
     },
@@ -790,11 +905,105 @@ export function PeriodoDetail({
           </p>
         )}
         {periodo.observaciones && (
-          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+          <TextoPlegable className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
             {periodo.observaciones}
-          </p>
+          </TextoPlegable>
         )}
       </div>
+
+      {periodo.filasOcultas > 0 && (
+        <AvisoDesplegable
+          tono="blue"
+          titulo={`Este periodo tiene ${periodo.filasOcultas} fila(s) más que no se muestran acá`}
+        >
+          <p className="text-xs leading-relaxed text-blue-800">
+            Son de sucursales que no tenés asignadas o de otra marca distinta a la elegida en el
+            selector. Los empleados, los avisos y los totales de esta pantalla solo muestran lo
+            visible. El periodo pasa a «pagado» cuando se pagan todas las filas, también esas.
+          </p>
+        </AvisoDesplegable>
+      )}
+
+      {puedeEditar &&
+        periodo.porEmpresa &&
+        periodo.detalles.length > 0 &&
+        periodo.empleadosFaltantes && (
+          <AvisoDesplegable
+            tono="amber"
+            titulo={
+              periodo.empleadosFaltantes.total === 1
+                ? 'Falta 1 empleado activo en este periodo'
+                : `Faltan ${periodo.empleadosFaltantes.total} empleados activos en este periodo`
+            }
+          >
+            <p className="text-xs leading-relaxed text-amber-800">
+              {nombresQueFaltan(periodo.empleadosFaltantes)}. Con contrato activo en las sucursales
+              que ves. «Agregar empleados que falten» los trae con sus horas de asistencia sin tocar
+              las filas existentes.
+            </p>
+            <button
+              type="button"
+              onClick={handleCargarEmpleados}
+              disabled={cargandoEmpleados}
+              className="pointer-coarse:min-h-11 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 outline-none transition hover:underline disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+            >
+              {cargandoEmpleados ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Users className="h-3.5 w-3.5" />
+              )}
+              Agregar empleados que falten
+            </button>
+          </AvisoDesplegable>
+        )}
+
+      {variasSucursales && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-slate-900">Por sucursal</p>
+            <SelectMenu
+              ariaLabel="Filtrar por sucursal"
+              value={sucursalActiva === null ? 'todas' : String(sucursalActiva)}
+              onChange={(valor) => setSucursalFiltro(valor === 'todas' ? null : Number(valor))}
+              className="min-w-0 basis-56"
+              options={[
+                { value: 'todas', label: 'Todas las sucursales' },
+                ...sucursalesDelPeriodo.map((s) => ({ value: String(s.id), label: s.nombre })),
+              ]}
+            />
+          </div>
+          <ul className="mt-3 divide-y divide-slate-100 text-xs">
+            {subtotalesPorSucursal.map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5"
+              >
+                <span className="font-semibold text-slate-800">{s.nombre}</span>
+                <span className="tabular-nums text-slate-600">
+                  {s.empleados} empleado(s) · {s.pagados} pagado(s) ·{' '}
+                  <span className="font-semibold text-slate-900">{formatCRC(s.totalAPagar)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {noPagados.length > 0 && (
+        <AvisoDesplegable
+          tono="amber"
+          titulo={`${noPagados.length} pago(s) no se pudieron registrar con «Pagar a todos»`}
+        >
+          <ul className="space-y-1 text-xs text-amber-900">
+            {noPagados.map((n) => (
+              <li key={n.nombre}>
+                <span className="font-semibold">{n.nombre}</span>{' '}
+                <span className="text-amber-700">— {n.motivo}</span>
+              </li>
+            ))}
+          </ul>
+        </AvisoDesplegable>
+      )}
 
       {enLiquidacion.length > 0 && (
         <AvisoDesplegable
@@ -802,9 +1011,9 @@ export function PeriodoDetail({
           titulo={`${enLiquidacion.length} fila(s) se pagan en una liquidación`}
         >
           <p className="text-xs leading-relaxed text-blue-800">
-            {enLiquidacion.map((d) => d.empleadoNombre).join(', ')}: su salario de esta quincena va
-            en la liquidación como salario pendiente. No se pagan por esta planilla, no suman a los
-            totales y no impiden cerrar el periodo.
+            {enLiquidacion.map((d) => d.empleadoNombre).join(', ')}: su salario de esta quincena se
+            paga en la liquidación. No entran en esta planilla ni en los totales, y no impiden
+            cerrar el periodo.
           </p>
         </AvisoDesplegable>
       )}
@@ -841,9 +1050,9 @@ export function PeriodoDetail({
           titulo={`${conDiasSinHorario.length} empleado(s) con días para revisar`}
         >
           <p className="text-xs leading-relaxed text-sky-800">
-            Marcas en días sin horario, en feriados, en días libres o con ausencia, y días pagados
-            sin horario programado. Ninguno bloquea el pago, pero algunos pueden significar plata
-            que falta pagar (un feriado trabajado se paga doble). Cada línea dice qué hacer.
+            Marcas en días sin horario, feriados, libres o con ausencia, y días pagados sin horario.
+            Ninguno bloquea el pago, pero algunos pueden ser plata pendiente (un feriado trabajado
+            se paga doble).
           </p>
           <ul className="mt-2 space-y-1 text-xs text-sky-900">
             {conDiasSinHorario.map(({ detalle, dias }) => (
@@ -868,11 +1077,10 @@ export function PeriodoDetail({
           titulo={`${conMarcasDesactualizadas.length} empleado(s) con la planilla desactualizada`}
         >
           <p className="text-xs leading-relaxed text-rose-800">
-            Sus marcas de asistencia cambiaron después de armar la planilla, así que el monto
-            calculado ya no corresponde y el pago está bloqueado. Usá el botón{' '}
-            <span className="font-semibold">traer … h</span> que aparece junto a las horas de cada
-            uno, o corregilas a mano en el detalle. También podés descargar de nuevo la plantilla y
-            subirla; volver a subir el MISMO archivo no sirve, trae las horas viejas.
+            Las marcas cambiaron después de armar la planilla: el monto ya no corresponde y el pago
+            está bloqueado. Usá el botón <span className="font-semibold">traer … h</span> junto a
+            las horas de cada uno, corregilas en el detalle o descargá y subí de nuevo la plantilla
+            (el archivo anterior trae las horas viejas).
           </p>
           <ul className="mt-2 space-y-1 text-xs text-rose-900">
             {conMarcasDesactualizadas.map((d) => (
@@ -978,9 +1186,9 @@ export function PeriodoDetail({
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <p className="text-sm font-semibold text-slate-700">Planilla vacía</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Crear el periodo no trae a nadie: hay que cargar los empleados de la sucursal. Con el
-            botón se traen con las horas que dicen las marcas del kiosco; también podés descargar la
-            plantilla de Excel, revisarla y subirla.
+            El periodo empieza vacío. Traé a los empleados
+            {periodo.porEmpresa ? ' de las sucursales que ves' : ' de la sucursal'} con las horas
+            del kiosco, o descargá la plantilla de Excel, revisala y subila.
           </p>
           {puedeEditar && (
             <button
@@ -1016,7 +1224,7 @@ export function PeriodoDetail({
                 onClick={handleRecalcularTodo}
                 disabled={recalculandoTodo}
                 title="Vuelve a calcular todas las filas con las horas de la asistencia y el salario del contrato. No toca las filas ya pagadas ni las horas corregidas a mano."
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 outline-none transition hover:text-brand-700 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                className="pointer-coarse:min-h-11 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 outline-none transition hover:text-brand-700 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
               >
                 {recalculandoTodo ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1025,12 +1233,32 @@ export function PeriodoDetail({
                 )}
                 Recalcular desde asistencia
               </button>
+              {pendientesDePago.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmandoPagarTodos(true)}
+                  disabled={pagandoTodos}
+                  title="Marca el pago de todos los que faltan en esta vista. Cada fila pasa por las mismas revisiones que su botón de pagar."
+                  className="pointer-coarse:min-h-11 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 outline-none transition hover:text-brand-700 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                >
+                  {pagandoTodos ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Banknote className="h-3.5 w-3.5" />
+                  )}
+                  Pagar a todos
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCargarEmpleados}
                 disabled={cargandoEmpleados}
-                title="Agrega a los empleados activos de la sucursal que falten, con las horas de la asistencia. No toca a los que ya están."
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 outline-none transition hover:text-brand-700 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                title={
+                  periodo.porEmpresa
+                    ? 'Agrega a los empleados activos de las sucursales que ves que falten, con las horas de la asistencia. No toca a los que ya están.'
+                    : 'Agrega a los empleados activos de la sucursal que falten, con las horas de la asistencia. No toca a los que ya están.'
+                }
+                className="pointer-coarse:min-h-11 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 outline-none transition hover:text-brand-700 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand-500/60"
               >
                 {cargandoEmpleados ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1060,6 +1288,9 @@ export function PeriodoDetail({
                       {d.empleadoNombre}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-400">{textoCuenta(d)}</p>
+                    {periodo.porEmpresa && d.sucursalNombre && (
+                      <p className="mt-0.5 text-[11px] text-slate-500">{d.sucursalNombre}</p>
+                    )}
                   </div>
                   <EstadoPago detalle={d} />
                 </div>
@@ -1160,10 +1391,11 @@ export function PeriodoDetail({
           </ul>
 
           <div className={TABLE_DESKTOP_WRAP}>
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[60rem] text-left text-sm [&>thead>tr>th]:px-2 [&>tbody>tr>td:not([colspan])]:px-2 [&>tfoot>tr>td]:px-2">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-                  <th className={TABLE_TH}>Empleado</th>
+                  <th className={`${TABLE_TH} min-w-[9rem]`}>Empleado</th>
+                  {periodo.porEmpresa && <th className={TABLE_TH}>Sucursal</th>}
                   <th
                     className={TABLE_TH_RIGHT}
                     title="Horas de la quincena según las marcas de asistencia, y las que pasan de la jornada programada"
@@ -1212,6 +1444,11 @@ export function PeriodoDetail({
                           {textoCuenta(d)}
                         </p>
                       </td>
+                      {periodo.porEmpresa && (
+                        <td className="px-3 py-2 text-xs text-slate-600">
+                          {d.sucursalNombre ?? '—'}
+                        </td>
+                      )}
                       <td
                         className="px-3 py-2 text-right text-slate-600"
                         title={`Valor de la hora: ${formatCRC(d.salarioPorHora)}`}
@@ -1276,14 +1513,14 @@ export function PeriodoDetail({
                     </tr>
                     {viendoHorasId === d.id && (
                       <tr className="border-b border-slate-100 bg-slate-50/60">
-                        <td colSpan={10} className="px-4 py-4">
+                        <td colSpan={columnasTabla} className="px-4 py-4">
                           <DesgloseHoras detalle={d} />
                         </td>
                       </tr>
                     )}
                     {puedeEditar && !d.pagado && editandoId === d.id && (
                       <tr className="border-b border-slate-100 bg-slate-50/60">
-                        <td colSpan={10} className="px-4 py-4">
+                        <td colSpan={columnasTabla} className="px-4 py-4">
                           <div className="mb-3 flex items-center gap-2">
                             <Pencil className="h-3.5 w-3.5 text-brand-600" />
                             <p className="text-xs font-bold text-slate-800">
@@ -1304,7 +1541,7 @@ export function PeriodoDetail({
                     )}
                     {canWrite && registrandoIncapacidadId === d.id && (
                       <tr className="border-b border-slate-100 bg-slate-50/60">
-                        <td colSpan={10} className="px-4 py-4">
+                        <td colSpan={columnasTabla} className="px-4 py-4">
                           <RegistrarIncapacidadForm
                             historialLaboralId={d.historialLaboralId}
                             empleadoNombre={d.empleadoNombre}
@@ -1320,6 +1557,7 @@ export function PeriodoDetail({
               <tfoot>
                 <tr className="border-t border-slate-100 bg-slate-50/60 text-sm font-bold text-slate-900">
                   <td className="px-3 py-2">Totales</td>
+                  {periodo.porEmpresa && <td className="px-3 py-2" />}
                   <td className="px-3 py-2 text-right tabular-nums">
                     {formatHoras(totalHoras)} h
                     {totalHorasExtra > 0 && (
@@ -1378,13 +1616,35 @@ export function PeriodoDetail({
           title={
             confirmandoPago.pagado
               ? `¿Volver a editar el pago de ${confirmandoPago.empleadoNombre}?`
-              : `¿Desea pagarle a ${confirmandoPago.empleadoNombre}?`
+              : `¿Querés pagarle a ${confirmandoPago.empleadoNombre}?`
           }
           message={mensajeConfirmacionPago(confirmandoPago, correoConfigurado)}
           confirmLabel={confirmandoPago.pagado ? 'Desmarcar pago' : 'Sí, pagar'}
           tone={confirmandoPago.pagado ? 'danger' : 'primary'}
           onCancel={() => setConfirmandoPago(null)}
           onConfirm={() => void handleTogglePagado(confirmandoPago)}
+        />
+      )}
+
+      {confirmandoPagarTodos && (
+        <ConfirmDialog
+          title={`¿Querés pagarle a los ${pendientesDePago.length} empleado(s) que faltan?`}
+          message={`${
+            pendientesDePago.every((d) => d.totalAPagar === 0)
+              ? 'Todas estas filas están en ₡0: solo se pagan las que tengan el ₡0 justificado (incapacidad, ausencia sin goce, no vino ningún día) y las demás quedan sin pagar. Si falta el salario en algún contrato, corregilo y usá "Recalcular desde asistencia" antes. Se intentará pagar a'
+              : `Se registrará el pago de ${formatCRC(
+                  pendientesDePago.reduce((sum, d) => sum + d.totalAPagar, 0)
+                )} a`
+          } ${pendientesDePago.length} empleado(s)${
+            nombreSucursalActiva ? ` de ${nombreSucursalActiva}` : ''
+          }, uno por uno y con las mismas revisiones que el botón de cada fila. Los que tengan algo por corregir (marcas incompletas, horas desactualizadas, fila en ₡0 sin justificar) quedan sin pagar y se listan al terminar. ${
+            correoConfigurado
+              ? 'A cada uno se le envía su comprobante por correo, si tiene uno registrado.'
+              : 'El envío de comprobantes por correo no está configurado: habrá que entregarlos impresos.'
+          }`}
+          confirmLabel="Sí, pagar a todos"
+          onCancel={() => setConfirmandoPagarTodos(false)}
+          onConfirm={() => void handlePagarTodos()}
         />
       )}
 

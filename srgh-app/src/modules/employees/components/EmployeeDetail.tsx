@@ -49,6 +49,8 @@ interface EmployeeDetailProps {
   documentosError?: string | null
   /** NOMINA_WRITE: muestra el enlace a liquidación en el tab Contrato. */
   canLiquidar?: boolean
+  /** NOMINA_READ: muestra y permite editar salarios del contrato. */
+  canReadSalarios?: boolean
   /** HISTORIAL_WRITE: crear, editar, terminar y revertir contratos. */
   canEditContrato?: boolean
   /** Catálogos del formulario de contrato; solo llegan con canEditContrato. */
@@ -74,6 +76,7 @@ export function EmployeeDetail({
   canWriteDocs = false,
   documentosError = null,
   canLiquidar = false,
+  canReadSalarios = true,
   canEditContrato = false,
   catalogosContrato,
   motivosSalida,
@@ -244,12 +247,16 @@ export function EmployeeDetail({
     <EmployeeContractSection
       contratos={empleado.historial_completo}
       veLiquidaciones={canLiquidar || canEditContrato}
+      veSalarios={canReadSalarios}
+      contratoVigenteOtraSucursal={Boolean(empleado.contrato_vigente_otra_sucursal)}
       acciones={
         <EmployeeContractActions
           empId={empleado.emp_id}
           contratos={empleado.historial_completo}
           canLiquidar={canLiquidar}
+          canReadSalarios={canReadSalarios}
           canEditContrato={canEditContrato}
+          contratoVigenteOtraSucursal={Boolean(empleado.contrato_vigente_otra_sucursal)}
           catalogos={catalogosContrato}
           motivos={motivosSalida}
         />
@@ -297,7 +304,7 @@ export function EmployeeDetail({
                 type="button"
                 onClick={() => setEditingPhoto(true)}
                 aria-label="Editar foto"
-                className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-brand-600 text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                className="absolute bottom-0 right-0 flex h-7 w-7 items-center pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-[''] justify-center rounded-full border-2 border-white bg-brand-600 text-white shadow-sm outline-none transition hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/60"
               >
                 <Camera className="h-3.5 w-3.5" />
               </button>
@@ -311,11 +318,15 @@ export function EmployeeDetail({
             </span>
             <span
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                historial ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                historial || empleado.contrato_vigente_otra_sucursal
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-rose-50 text-rose-700'
               }`}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
-              {historial ? 'Activo' : 'Sin contrato vigente'}
+              {historial || empleado.contrato_vigente_otra_sucursal
+                ? 'Activo'
+                : 'Sin contrato vigente'}
             </span>
           </span>
         }

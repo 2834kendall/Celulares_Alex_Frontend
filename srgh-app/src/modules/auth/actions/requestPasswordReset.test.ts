@@ -24,8 +24,17 @@ describe('requestPasswordReset (server action)', () => {
   it('rechaza un correo inválido antes de tocar Supabase', async () => {
     const result = await requestPasswordReset({ email: 'no-es-correo' })
 
-    expect(result).toEqual({ ok: false, error: 'Ingrese un correo electrónico válido.' })
+    expect(result).toEqual({ ok: false, error: 'Ingresá un correo electrónico válido.' })
     expect(mockCreateClient).not.toHaveBeenCalled()
+  })
+
+  it('no envía nada al correo interno de un kiosco, pero responde igual (SGRH-111)', async () => {
+    const client = mockReset()
+
+    const result = await requestPasswordReset({ email: 'kiosk-1@KIOSK.SGRH.INTERNAL' })
+
+    expect(result).toEqual({ ok: true })
+    expect(client.auth.resetPasswordForEmail).not.toHaveBeenCalled()
   })
 
   it('envía el enlace con el correo normalizado', async () => {
@@ -66,7 +75,7 @@ describe('requestPasswordReset (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'Demasiadas solicitudes. Espere unos minutos antes de volver a intentar.',
+      error: 'Demasiadas solicitudes. Esperá unos minutos antes de volver a intentar.',
     })
   })
 
@@ -77,7 +86,7 @@ describe('requestPasswordReset (server action)', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: 'Demasiadas solicitudes. Espere unos minutos antes de volver a intentar.',
+      error: 'Demasiadas solicitudes. Esperá unos minutos antes de volver a intentar.',
     })
   })
 
@@ -89,7 +98,7 @@ describe('requestPasswordReset (server action)', () => {
     expect(result).toEqual({
       ok: false,
       error:
-        'No se pudo conectar con el servicio de autenticacion. Revise la conexion e intente de nuevo.',
+        'No se pudo conectar con el servicio de autenticación. Revisá la conexión e intentá de nuevo.',
     })
   })
 })
