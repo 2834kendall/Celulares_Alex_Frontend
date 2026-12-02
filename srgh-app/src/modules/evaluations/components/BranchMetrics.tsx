@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useScrollOverflow } from '@/hooks/useScrollOverflow'
 import {
   AlertTriangle,
   Award,
@@ -38,6 +39,7 @@ export function BranchMetrics({ collaborators, branches, rubros }: BranchMetrics
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const { attach: attachTable, style: tableFadeStyle } = useScrollOverflow<HTMLDivElement>()
 
   const [branchId, setBranchId] = useState<number | 'all'>('all')
   const [openModal, setOpenModal] = useState<OpenModal>(null)
@@ -297,7 +299,7 @@ export function BranchMetrics({ collaborators, branches, rubros }: BranchMetrics
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div ref={attachTable} style={tableFadeStyle} className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className={TABLE_HEAD}>
                   <tr>

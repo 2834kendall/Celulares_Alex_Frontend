@@ -1393,10 +1393,10 @@ export function PeriodoDetail({
           </ul>
 
           <div className={TABLE_DESKTOP_WRAP}>
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[60rem] text-left text-sm [&>thead>tr>th]:px-2 [&>tbody>tr>td:not([colspan])]:px-2 [&>tfoot>tr>td]:px-2">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-                  <th className={TABLE_TH}>Empleado</th>
+                  <th className={`${TABLE_TH} min-w-[9rem]`}>Empleado</th>
                   {periodo.porEmpresa && <th className={TABLE_TH}>Sucursal</th>}
                   <th
                     className={TABLE_TH_RIGHT}

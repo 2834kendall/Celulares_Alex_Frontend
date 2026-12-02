@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { useConfirmLeave } from '@/hooks/useUnsavedChanges'
+import { useScrollOverflow } from '@/hooks/useScrollOverflow'
 
 export interface TabDefinition<T extends string> {
   id: T
@@ -72,6 +73,7 @@ export function Tabs<T extends string>({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const confirmLeave = useConfirmLeave()
+  const { attach: attachList, style: listFadeStyle } = useScrollOverflow<HTMLDivElement>()
 
   const defaultTab = tabs[0]
 
@@ -162,8 +164,10 @@ export function Tabs<T extends string>({
       */}
       <div className="flex flex-col items-center gap-2 @sm:flex-row @sm:flex-wrap @sm:items-center">
         <div
+          ref={attachList}
           role="tablist"
           aria-label={ariaLabel}
+          style={listFadeStyle}
           // Una sola fila SIEMPRE, y si no caben se desliza de lado. Al
           // envolver, la segunda fila quedaba con una sola pestaña centrada
           // bajo las otras dos y se leia como un error de maquetado. El
