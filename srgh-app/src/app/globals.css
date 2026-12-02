@@ -135,6 +135,20 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+/*
+ * Campos de texto a 16px con el dedo: iOS Safari hace zoom sobre cualquier
+ * campo con letra menor y la pagina queda ampliada. Va sin capa para ganarle
+ * a las utilidades (`text-xs`) de los campos con estilo propio; en pantallas
+ * con mouse no cambia nada.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Titulos: nunca una palabra huerfana sola en la ultima linea. */
 h1,
 h2,
