@@ -90,7 +90,7 @@ export function UserMenu({ email, rol }: UserMenuProps) {
           <Link
             href="/profile"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 pointer-coarse:min-h-11 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             <UserRound className="h-4 w-4" />
             Mi perfil
@@ -98,7 +98,7 @@ export function UserMenu({ email, rol }: UserMenuProps) {
 
           <div className="my-1 border-t border-slate-100" />
 
-          <LogoutButton className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60" />
+          <LogoutButton className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 pointer-coarse:min-h-11 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60" />
         </div>
       )}
     </div>

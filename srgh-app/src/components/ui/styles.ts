@@ -21,7 +21,7 @@
  * queda el texto de abajo.
  */
 export const INPUT =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/10 pointer-coarse:min-h-11 placeholder:text-slate-400 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 aria-[invalid=true]:border-rose-400 aria-[invalid=true]:focus:ring-rose-400/20'
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/10 pointer-coarse:min-h-11 pointer-coarse:text-[16px] placeholder:text-slate-400 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 aria-[invalid=true]:border-rose-400 aria-[invalid=true]:focus:ring-rose-400/20'
 
 /**
  * Select nativo con flecha propia.
@@ -49,13 +49,13 @@ export const SELECT = `${INPUT} ${SELECT_ARROW}`
 
 /** Input compacto de las barras de filtro que van sobre las tablas. */
 export const INPUT_SM =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 shadow-sm transition pointer-coarse:min-h-11 pointer-coarse:text-[16px] placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
 
 /** Etiqueta de campo de formulario. */
-export const LABEL = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500'
+export const LABEL = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500'
 
 /** Etiqueta de dato de solo lectura (fichas de detalle, metricas). */
-export const META_LABEL = 'text-[10px] font-semibold uppercase tracking-wide text-slate-500'
+export const META_LABEL = 'text-[11px] font-semibold uppercase tracking-wide text-slate-500'
 
 /** Mensaje de validacion debajo de un campo. */
 export const FIELD_ERROR = 'mt-1.5 text-xs text-rose-600'

@@ -856,7 +856,7 @@ export function DailyAttendanceTable({
       )}
 
       {/* Las etiquetas y los blancos táctiles necesitan espacio para convivir en una fila. */}
-      <div className="hidden grid-cols-3 gap-2.5 @md:grid">
+      <div className="hidden grid-cols-3 gap-2.5 @xl:grid">
         {indicatorGroups.map(({ id, label, icon, tone, rows: groupRows }) => (
           <StatCard
             key={id}

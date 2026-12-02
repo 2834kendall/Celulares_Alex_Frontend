@@ -225,7 +225,7 @@ export function DetalleEditForm({
               </span>
             </div>
             {errors.horasTrabajadas && (
-              <p className="mt-1 text-[11px] text-rose-600">{errors.horasTrabajadas.message}</p>
+              <p className="mt-1 text-xs text-rose-600">{errors.horasTrabajadas.message}</p>
             )}
           </div>
 
@@ -248,7 +248,7 @@ export function DetalleEditForm({
               </span>
             </div>
             {errors.horasExtra && (
-              <p className="mt-1 text-[11px] text-rose-600">{errors.horasExtra.message}</p>
+              <p className="mt-1 text-xs text-rose-600">{errors.horasExtra.message}</p>
             )}
           </div>
 
@@ -271,7 +271,7 @@ export function DetalleEditForm({
               />
             </div>
             {errors.salarioPorHora && (
-              <p className="mt-1 text-[11px] text-rose-600">{errors.salarioPorHora.message}</p>
+              <p className="mt-1 text-xs text-rose-600">{errors.salarioPorHora.message}</p>
             )}
           </div>
         </div>

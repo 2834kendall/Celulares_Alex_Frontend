@@ -19,17 +19,9 @@ interface FormatoHoraFormProps {
 const EJEMPLO_TURNO = ['08:00', '17:30'] as const
 const EJEMPLO_MARCA = '13:05'
 
-const OPCIONES: { value: FormatoHora; titulo: string; detalle: string }[] = [
-  {
-    value: '24h',
-    titulo: '24 horas',
-    detalle: 'De 00:00 a 23:59. Sin a. m. ni p. m.',
-  },
-  {
-    value: '12h',
-    titulo: '12 horas',
-    detalle: 'De 1:00 a 12:59, con a. m. o p. m.',
-  },
+const OPCIONES: { value: FormatoHora; titulo: string }[] = [
+  { value: '24h', titulo: '24 horas' },
+  { value: '12h', titulo: '12 horas' },
 ]
 
 /**
@@ -63,68 +55,66 @@ export function FormatoHoraForm({ formatoActual }: FormatoHoraFormProps) {
   return (
     <div className={`${CARD} max-w-xl p-5`}>
       <h2 className="text-sm font-bold text-slate-900">Formato de hora</h2>
-      <p className="mt-1 text-xs leading-relaxed text-slate-500">
-        Cómo se muestran y se eligen las horas en todo el sistema: marcas de asistencia, horarios,
-        reloj del kiosco y los selectores de hora. Aplica a todas las sucursales. Solo cambia la
-        forma de verlas — los registros, tardías y planilla no se modifican.
+      <p className="mt-1 text-xs text-slate-500">
+        Cómo se ven las horas en todo el sistema. No cambia registros ni planilla.
       </p>
 
-      <div
-        role="radiogroup"
-        aria-label="Formato de hora"
-        className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-      >
-        {OPCIONES.map((opcion) => {
-          const activo = formato === opcion.value
-          return (
-            <button
-              key={opcion.value}
-              type="button"
-              role="radio"
-              aria-checked={activo}
-              onClick={() => setFormato(opcion.value)}
-              disabled={saving}
-              className={cn(
-                'flex flex-col gap-2.5 rounded-xl border p-3.5 text-left outline-none transition focus-visible:ring-4 focus-visible:ring-brand-600/15 disabled:cursor-not-allowed',
-                activo
-                  ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              )}
-            >
-              <span className="flex items-start justify-between gap-2">
-                <span>
-                  <span className="block text-sm font-bold text-slate-900">{opcion.titulo}</span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500">{opcion.detalle}</span>
+      {/* Radios nativos: el grupo se recorre con las flechas del teclado. */}
+      <fieldset disabled={saving} className="mt-4 min-w-0">
+        <legend className="sr-only">Formato de hora</legend>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {OPCIONES.map((opcion) => {
+            const activo = formato === opcion.value
+            return (
+              <label
+                key={opcion.value}
+                className={cn(
+                  'flex cursor-pointer flex-col gap-2.5 rounded-xl border p-3.5 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60',
+                  activo
+                    ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                )}
+              >
+                <input
+                  type="radio"
+                  name="formato-hora"
+                  value={opcion.value}
+                  checked={activo}
+                  onChange={() => setFormato(opcion.value)}
+                  className="sr-only"
+                />
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-900">{opcion.titulo}</span>
+                  <span
+                    className={cn(
+                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                      activo ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'
+                    )}
+                    aria-hidden="true"
+                  >
+                    {activo && <Check className="h-3 w-3" />}
+                  </span>
                 </span>
-                <span
-                  className={cn(
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                    activo ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'
-                  )}
-                  aria-hidden="true"
-                >
-                  {activo && <Check className="h-3 w-3" />}
-                </span>
-              </span>
 
-              <span className="space-y-1 rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] text-slate-500">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span>Turno</span>
-                  <span className="font-semibold tabular-nums text-slate-800">
-                    {formatRangoHora(EJEMPLO_TURNO[0], EJEMPLO_TURNO[1], opcion.value)}
+                <span className="space-y-1 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-500">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span>Turno</span>
+                    <span className="font-semibold tabular-nums text-slate-800">
+                      {formatRangoHora(EJEMPLO_TURNO[0], EJEMPLO_TURNO[1], opcion.value)}
+                    </span>
+                  </span>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span>Marca</span>
+                    <span className="font-semibold tabular-nums text-slate-800">
+                      {formatHora(EJEMPLO_MARCA, opcion.value)}
+                    </span>
                   </span>
                 </span>
-                <span className="flex items-baseline justify-between gap-2">
-                  <span>Marca</span>
-                  <span className="font-semibold tabular-nums text-slate-800">
-                    {formatHora(EJEMPLO_MARCA, opcion.value)}
-                  </span>
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
 
       <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
         <Button onClick={guardar} disabled={saving || sinCambios} size="md">

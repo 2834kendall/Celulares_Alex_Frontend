@@ -60,7 +60,7 @@ function AccionLiquidacion({
       <span className="inline-flex items-center gap-3">
         <Link
           href={`/comprobante/extraordinario/${item.pagoId}`}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900"
         >
           <FileText className="h-3 w-3" /> Comprobante
         </Link>

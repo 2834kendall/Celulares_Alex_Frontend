@@ -246,7 +246,7 @@ export function CustomHoursModal({
                     title={
                       isUnavailable ? 'Día cubierto por una incapacidad o licencia' : undefined
                     }
-                    className={`rounded-lg px-2 py-1 text-[10px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/60 ${
+                    className={`rounded-lg px-2 py-1 text-[10px] font-semibold pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:text-xs outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/60 ${
                       isUnavailable
                         ? 'cursor-not-allowed bg-slate-100 text-slate-300'
                         : isSelected

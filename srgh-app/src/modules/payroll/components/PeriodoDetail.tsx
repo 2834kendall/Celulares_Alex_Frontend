@@ -161,7 +161,7 @@ function DesgloseHoras({ detalle: d }: { detalle: DetalleNominaItem }) {
                 <td className="py-1.5 pr-3 text-right tabular-nums">
                   {dia.horasExtra > 0 ? formatHoras(dia.horasExtra) : '—'}
                 </td>
-                <td className="py-1.5 text-[11px]">
+                <td className="py-1.5 text-xs">
                   {textoJustificacion(dia) && (
                     <span className="block text-emerald-700">{textoJustificacion(dia)}</span>
                   )}

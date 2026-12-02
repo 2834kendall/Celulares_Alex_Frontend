@@ -49,13 +49,18 @@ export function StatCard({
   const contenido = (
     <>
       <div
-        className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', TONES[tone])}
+        className={cn(
+          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+          TONES[tone]
+        )}
       >
-        <Icon className="h-4 w-4" aria-hidden="true" />
+        <Icon className="h-5 w-5" aria-hidden="true" />
       </div>
       <div className="min-w-0">
-        <p className="text-[10px] font-medium text-slate-500">{label}</p>
-        <p className="text-base font-bold tabular-nums text-slate-900">{value}</p>
+        <p className="text-xs font-medium leading-tight text-slate-500">{label}</p>
+        <p className="mt-0.5 text-xl font-bold leading-tight tabular-nums text-slate-900">
+          {value}
+        </p>
       </div>
     </>
   )
@@ -67,7 +72,7 @@ export function StatCard({
         onClick={onClick}
         aria-pressed={active}
         className={cn(
-          'flex w-full items-center gap-2.5 p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2',
+          'flex min-h-[4.5rem] w-full items-center gap-3 p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2',
           CARD_HOVER,
           active && 'border-brand-300 ring-2 ring-brand-500/20 hover:border-brand-300',
           className
@@ -79,7 +84,13 @@ export function StatCard({
   }
 
   return (
-    <div className={cn('flex items-center gap-2.5 p-3', hoverable ? CARD_HOVER : CARD, className)}>
+    <div
+      className={cn(
+        'flex min-h-[4.5rem] items-center gap-3 p-4',
+        hoverable ? CARD_HOVER : CARD,
+        className
+      )}
+    >
       {contenido}
     </div>
   )

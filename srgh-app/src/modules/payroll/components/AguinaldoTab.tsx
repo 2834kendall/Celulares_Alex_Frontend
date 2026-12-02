@@ -127,7 +127,7 @@ function AccionAguinaldo({
       <span className="inline-flex items-center gap-3">
         <Link
           href={`/comprobante/extraordinario/${item.pagoId}`}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 pointer-coarse:min-h-11"
         >
           <FileText className="h-3 w-3" /> Comprobante
         </Link>
@@ -136,7 +136,7 @@ function AccionAguinaldo({
             type="button"
             onClick={() => onAnular(item)}
             title={`Se puede anular hasta el ${formatFechaHora(item.anulableHasta)}`}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 outline-none transition hover:text-rose-900 focus-visible:ring-2 focus-visible:ring-rose-500/60"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 outline-none pointer-coarse:min-h-11 transition hover:text-rose-900 focus-visible:ring-2 focus-visible:ring-rose-500/60"
           >
             <Undo2 className="h-3 w-3" /> Anular
           </button>
