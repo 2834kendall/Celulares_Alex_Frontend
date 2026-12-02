@@ -39,7 +39,7 @@ export function BranchMetrics({ collaborators, branches, rubros }: BranchMetrics
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { attach: attachTable, style: tableFadeStyle } = useScrollOverflow<HTMLDivElement>()
+  const { attach: attachTable, moreAtEnd: tableHasMore } = useScrollOverflow<HTMLDivElement>()
 
   const [branchId, setBranchId] = useState<number | 'all'>('all')
   const [openModal, setOpenModal] = useState<OpenModal>(null)
@@ -299,74 +299,84 @@ export function BranchMetrics({ collaborators, branches, rubros }: BranchMetrics
           />
         ) : (
           <>
-            <div ref={attachTable} style={tableFadeStyle} className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className={TABLE_HEAD}>
-                  <tr>
-                    <th className="sticky left-0 z-10 border-r border-slate-100 bg-slate-50 px-3 py-2 text-left align-bottom font-semibold">
-                      Colaborador
-                    </th>
-                    {rubros.map((r) => (
-                      <th
-                        key={r.areaId}
-                        className="px-3 py-2 text-center align-bottom font-semibold"
-                      >
-                        <span
-                          className="mx-auto block w-[6.5rem] break-words leading-tight"
-                          title={r.descripcion}
-                        >
-                          {r.nombre}
-                        </span>
+            <div className="relative">
+              {/* Pista de "hay mas columnas": va encima y no como mascara, para
+                  no desvanecer la columna fija ni la barra de scroll. */}
+              {tableHasMore && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-8 bg-gradient-to-l from-white to-transparent"
+                />
+              )}
+              <div ref={attachTable} className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className={TABLE_HEAD}>
+                    <tr>
+                      <th className="sticky left-0 z-10 border-r border-slate-100 bg-slate-50 px-3 py-2 text-left align-bottom font-semibold">
+                        Colaborador
                       </th>
-                    ))}
-                    <th className="px-3 py-2 text-center align-bottom font-semibold">Promedio</th>
-                    <th className="px-3 py-2 text-right align-bottom font-semibold">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.paginatedItems.map((c) => (
-                    <tr
-                      key={c.labId}
-                      onClick={() => goToIndividual(c.labId)}
-                      className="group cursor-pointer border-t border-slate-100 transition hover:bg-slate-50/70"
-                    >
-                      <td className="sticky left-0 z-10 border-r border-slate-100 bg-white px-3 py-2 transition group-hover:bg-slate-50">
-                        <p className="font-semibold text-slate-800">{c.fullName}</p>
-                        <p className="flex items-center gap-1 text-[11px] text-slate-500">
-                          <Building2 className="h-3 w-3 shrink-0 text-slate-400" />
-                          <span className="truncate">
-                            {c.position ?? 'Sin puesto'} • {c.branchName}
-                          </span>
-                        </p>
-                      </td>
                       {rubros.map((r) => (
-                        <ScoreCell
+                        <th
                           key={r.areaId}
-                          label={r.nombre}
-                          score={
-                            r.criterioId !== null ? c.evaluation?.scores[r.criterioId] : undefined
-                          }
-                        />
-                      ))}
-                      <td className="px-3 py-2 text-center">
-                        <ScoreBadge score={c.evaluation?.promedio ?? null} />
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            goToIndividual(c.labId)
-                          }}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] pointer-coarse:min-h-11 font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-1"
+                          className="px-3 py-2 text-center align-bottom font-semibold"
                         >
-                          Ver evaluaciones
-                        </button>
-                      </td>
+                          <span
+                            className="mx-auto block w-[6.5rem] break-words leading-tight"
+                            title={r.descripcion}
+                          >
+                            {r.nombre}
+                          </span>
+                        </th>
+                      ))}
+                      <th className="px-3 py-2 text-center align-bottom font-semibold">Promedio</th>
+                      <th className="px-3 py-2 text-right align-bottom font-semibold">Acciones</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {table.paginatedItems.map((c) => (
+                      <tr
+                        key={c.labId}
+                        onClick={() => goToIndividual(c.labId)}
+                        className="group cursor-pointer border-t border-slate-100 transition hover:bg-slate-50/70"
+                      >
+                        <td className="sticky left-0 z-10 border-r border-slate-100 bg-white px-3 py-2 transition group-hover:bg-slate-50">
+                          <p className="font-semibold text-slate-800">{c.fullName}</p>
+                          <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                            <Building2 className="h-3 w-3 shrink-0 text-slate-400" />
+                            <span className="truncate">
+                              {c.position ?? 'Sin puesto'} • {c.branchName}
+                            </span>
+                          </p>
+                        </td>
+                        {rubros.map((r) => (
+                          <ScoreCell
+                            key={r.areaId}
+                            label={r.nombre}
+                            score={
+                              r.criterioId !== null ? c.evaluation?.scores[r.criterioId] : undefined
+                            }
+                          />
+                        ))}
+                        <td className="px-3 py-2 text-center">
+                          <ScoreBadge score={c.evaluation?.promedio ?? null} />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              goToIndividual(c.labId)
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] pointer-coarse:min-h-11 font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-1"
+                          >
+                            Ver evaluaciones
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <Pagination
               page={table.page}

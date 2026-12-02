@@ -10,6 +10,9 @@ import { useEffect, useState, type CSSProperties } from 'react'
  * Devuelve `attach` (un ref de callback, así sirve aunque el contenedor aparezca
  * después) para el contenedor con `overflow-x-auto` y el `style` (undefined
  * mientras todo cabe) que se le aplica.
+ *
+ * La mascara no sirve en tablas con columna fija (la desvanece, igual que a la
+ * barra de scroll): ahi se usa `moreAtEnd` para dibujar la pista por encima.
  */
 export function useScrollOverflow<T extends HTMLElement>() {
   const [element, setElement] = useState<T | null>(null)
@@ -43,5 +46,5 @@ export function useScrollOverflow<T extends HTMLElement>() {
         }
       : undefined
 
-  return { attach: setElement, style }
+  return { attach: setElement, style, moreAtEnd: overflow.end }
 }
