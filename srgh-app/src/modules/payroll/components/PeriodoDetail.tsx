@@ -185,9 +185,9 @@ function DesgloseHoras({ detalle: d }: { detalle: DetalleNominaItem }) {
 
       {(d.horasExtraPorTopeSemanal ?? 0) > 0 && (
         <p className="mt-2 text-[11px] font-medium text-amber-700">
-          {formatHoras(d.horasExtraPorTopeSemanal ?? 0)} h pasan de ordinarias a extra porque la
-          semana superó el máximo de la jornada del contrato (Art. 136 del Código de Trabajo). Por
-          eso el día a día no suma lo mismo que el total.
+          {formatHoras(d.horasExtraPorTopeSemanal ?? 0)} h pasan a extra: la semana superó la
+          jornada máxima del contrato (Art. 136 del Código de Trabajo). Por eso el día a día no suma
+          el total.
         </p>
       )}
       <p className="mt-2 text-[11px] text-slate-400">
@@ -917,9 +917,9 @@ export function PeriodoDetail({
           titulo={`Este periodo tiene ${periodo.filasOcultas} fila(s) más que no se muestran acá`}
         >
           <p className="text-xs leading-relaxed text-blue-800">
-            Son de sucursales que tu usuario no tiene asignadas, o de otra marca que la elegida en
-            el selector. Los empleados, los avisos y los totales de esta pantalla son solo de lo que
-            ves. El periodo pasa a «pagado» cuando están pagadas todas sus filas, también esas.
+            Son de sucursales que no tenés asignadas o de otra marca. Los empleados, los avisos y
+            los totales de esta pantalla solo muestran lo visible. El periodo pasa a «pagado» cuando
+            se pagan todas las filas, también esas.
           </p>
         </AvisoDesplegable>
       )}
@@ -938,8 +938,8 @@ export function PeriodoDetail({
           >
             <p className="text-xs leading-relaxed text-amber-800">
               {nombresQueFaltan(periodo.empleadosFaltantes)}. Con contrato activo en las sucursales
-              que ves, pero sin fila en esta planilla. «Agregar empleados que falten» los trae con
-              las horas de la asistencia y no toca a los que ya están.
+              que ves. «Agregar empleados que falten» los trae con sus horas sin tocar las filas
+              existentes.
             </p>
             <button
               type="button"
@@ -1011,9 +1011,9 @@ export function PeriodoDetail({
           titulo={`${enLiquidacion.length} fila(s) se pagan en una liquidación`}
         >
           <p className="text-xs leading-relaxed text-blue-800">
-            {enLiquidacion.map((d) => d.empleadoNombre).join(', ')}: su salario de esta quincena va
-            en la liquidación como salario pendiente. No se pagan por esta planilla, no suman a los
-            totales y no impiden cerrar el periodo.
+            {enLiquidacion.map((d) => d.empleadoNombre).join(', ')}: su salario de esta quincena se
+            paga en la liquidación. No entran en esta planilla ni en los totales, y no impiden
+            cerrar el periodo.
           </p>
         </AvisoDesplegable>
       )}
@@ -1050,9 +1050,8 @@ export function PeriodoDetail({
           titulo={`${conDiasSinHorario.length} empleado(s) con días para revisar`}
         >
           <p className="text-xs leading-relaxed text-sky-800">
-            Marcas en días sin horario, en feriados, en días libres o con ausencia, y días pagados
-            sin horario programado. Ninguno bloquea el pago, pero algunos pueden significar plata
-            que falta pagar (un feriado trabajado se paga doble). Cada línea dice qué hacer.
+            Ninguno bloquea el pago, pero algunos pueden ser plata pendiente (un feriado trabajado
+            se paga doble). Cada línea dice qué hacer.
           </p>
           <ul className="mt-2 space-y-1 text-xs text-sky-900">
             {conDiasSinHorario.map(({ detalle, dias }) => (
@@ -1077,11 +1076,10 @@ export function PeriodoDetail({
           titulo={`${conMarcasDesactualizadas.length} empleado(s) con la planilla desactualizada`}
         >
           <p className="text-xs leading-relaxed text-rose-800">
-            Sus marcas de asistencia cambiaron después de armar la planilla, así que el monto
-            calculado ya no corresponde y el pago está bloqueado. Usá el botón{' '}
-            <span className="font-semibold">traer … h</span> que aparece junto a las horas de cada
-            uno, o corregilas a mano en el detalle. También podés descargar de nuevo la plantilla y
-            subirla; volver a subir el MISMO archivo no sirve, trae las horas viejas.
+            Las marcas cambiaron después de armar la planilla: el monto ya no corresponde y el pago
+            está bloqueado. Usá el botón <span className="font-semibold">traer … h</span> junto a
+            las horas de cada uno, corregilas en el detalle o descargá y subí de nuevo la plantilla
+            (el archivo anterior trae las horas viejas).
           </p>
           <ul className="mt-2 space-y-1 text-xs text-rose-900">
             {conMarcasDesactualizadas.map((d) => (
@@ -1187,10 +1185,9 @@ export function PeriodoDetail({
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <p className="text-sm font-semibold text-slate-700">Planilla vacía</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Crear el periodo no trae a nadie: hay que cargar los empleados
-            {periodo.porEmpresa ? ' de las sucursales que ves' : ' de la sucursal'}. Con el botón se
-            traen con las horas que dicen las marcas del kiosco; también podés descargar la
-            plantilla de Excel, revisarla y subirla.
+            El periodo empieza vacío. Traé a los empleados
+            {periodo.porEmpresa ? ' de las sucursales que ves' : ' de la sucursal'} con las horas
+            del kiosco, o descargá la plantilla de Excel, revisala y subila.
           </p>
           {puedeEditar && (
             <button

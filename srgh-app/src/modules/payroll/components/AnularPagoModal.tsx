@@ -8,15 +8,13 @@ import {
   LARGO_MAXIMO_MOTIVO,
   LARGO_MINIMO_MOTIVO,
 } from '@/modules/payroll/lib/anulacionPagosReglas'
-import { formatCRC, formatFechaHora } from '@/modules/payroll/lib/format'
+import { formatCRC } from '@/modules/payroll/lib/format'
 
 interface AnularPagoModalProps {
   /** "el aguinaldo 2026" / "la liquidación". */
   que: string
   empleadoNombre: string
   monto: number
-  /** Hasta cuándo se puede anular (ISO). */
-  hasta: string
   submitting: boolean
   onCancel: () => void
   onConfirm: (motivo: string) => void
@@ -31,7 +29,6 @@ export function AnularPagoModal({
   que,
   empleadoNombre,
   monto,
-  hasta,
   submitting,
   onCancel,
   onConfirm,
@@ -58,9 +55,7 @@ export function AnularPagoModal({
         </h3>
         <p className="mt-1 text-xs leading-5 text-slate-500">
           Se anula el pago de {formatCRC(monto)}: vuelve a quedar sin pagar y su comprobante deja de
-          valer. No se borra: queda en el historial con tu nombre y el motivo. Después se puede
-          volver a pagar, con un comprobante nuevo. Se puede anular hasta el{' '}
-          {formatFechaHora(hasta)}.
+          valer. Queda en el historial con tu nombre y el motivo.
         </p>
         <p className="mt-2 text-xs leading-5 text-amber-800">
           Si la plata ya salió de la cuenta, anular no la devuelve: coordiná la devolución con el
@@ -82,9 +77,7 @@ export function AnularPagoModal({
             placeholder="Ej.: se pagó a la persona equivocada."
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-sm outline-none transition hover:border-slate-300 focus:border-brand-600 focus:ring-4 focus:ring-brand-600/10"
           />
-          <p className="mt-1 text-[11px] text-slate-400">
-            Al menos {LARGO_MINIMO_MOTIVO} caracteres.
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Al menos {LARGO_MINIMO_MOTIVO} caracteres.</p>
         </div>
 
         <div className="mt-4 flex items-center justify-end gap-2">

@@ -69,13 +69,13 @@ export function PagarBancoHorasModal({
             onChange={(e) => setMonto(e.target.value)}
             className={INPUT}
           />
-          <p className="mt-1 text-[11px] text-slate-400">
-            Sugerido ({item.factorSugerido}×): {formatCRC(item.montoSugerido)}. Podés ajustarlo.
+          <p className="mt-1 text-xs text-slate-500">
+            Sugerido ({item.factorSugerido}×): {formatCRC(item.montoSugerido)}.
             {item.salarioPorHora <= 0 && (
               <>
                 {' '}
-                El valor de la hora de este movimiento es ₡0, por eso el sugerido sale en cero:
-                suele pasar cuando el empleado no tenía horario programado en ese periodo.
+                La hora de este movimiento vale ₡0, por eso el sugerido es cero: suele pasar si no
+                tenía horario programado en ese periodo.
               </>
             )}
           </p>

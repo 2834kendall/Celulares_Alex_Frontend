@@ -119,6 +119,19 @@ export function AppShell({
     ...(colorSidebar ? { '--page-bg': derivePageBackground(colorSidebar) } : {}),
   } as React.CSSProperties
 
+  // Los menús y avisos que se dibujan con un portal en <body> (selectores, el
+  // aviso de «salir sin guardar») quedan FUERA del contenedor del shell y no
+  // heredaban estos colores: salían con el tema por defecto. Se copian a
+  // <html> mientras el shell está montado.
+  useEffect(() => {
+    const root = document.documentElement
+    const entries = Object.entries(shellStyle) as [string, string][]
+    entries.forEach(([name, value]) => root.style.setProperty(name, value))
+    return () => entries.forEach(([name]) => root.style.removeProperty(name))
+    // shellStyle se recalcula en cada render: depende solo de estos tres.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colorAcento, colorSidebar])
+
   // Con el drawer abierto: bloquear el scroll del fondo y permitir cerrar con Escape
   useEffect(() => {
     if (!drawerOpen) return

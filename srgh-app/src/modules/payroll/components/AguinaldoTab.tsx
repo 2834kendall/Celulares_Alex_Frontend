@@ -442,7 +442,6 @@ export function AguinaldoTab({
           que={nombreAguinaldo(anulando.anio).toLowerCase()}
           empleadoNombre={anulando.empleadoNombre}
           monto={anulando.monto}
-          hasta={anulando.anulableHasta}
           submitting={enviandoAnulacion}
           onCancel={() => setAnulando(null)}
           onConfirm={(motivo) => void anular(anulando, motivo)}
