@@ -175,7 +175,7 @@ export function EmployeeFaceSection({
             ? 'Registrá el rostro para que el kiosco la reconozca.'
             : status.currentModel
               ? `Última captura: ${formatDate(status.updatedAt.slice(0, 10))}. Una nueva captura reemplaza el registro.`
-              : 'El kiosco ya no usa este registro. Capturá el rostro de nuevo.'}
+              : 'Este registro es de una versión anterior del reconocimiento y el kiosco ya no lo usa. Capturá el rostro de nuevo.'}
         </p>
 
         {!hasActiveContract && (

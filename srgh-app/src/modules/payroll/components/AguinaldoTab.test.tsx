@@ -273,8 +273,7 @@ describe('<AguinaldoTab /> aguinaldos del año anterior sin pagar', () => {
       const dialogo = screen.getByRole('dialog', {
         name: '¿Anular el pago de aguinaldo 2026 de Ana Pérez?',
       })
-      // El plazo ya no va en el modal: el botón «Anular» solo existe dentro de él.
-      expect(dialogo).not.toHaveTextContent('Se puede anular hasta')
+      expect(dialogo).toHaveTextContent('Se puede anular hasta el')
       const confirmar = within(dialogo).getByRole('button', { name: 'Sí, anular el pago' })
       // Sin motivo no deja.
       expect(confirmar).toBeDisabled()

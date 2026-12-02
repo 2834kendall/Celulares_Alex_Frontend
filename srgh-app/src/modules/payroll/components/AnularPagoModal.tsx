@@ -8,13 +8,15 @@ import {
   LARGO_MAXIMO_MOTIVO,
   LARGO_MINIMO_MOTIVO,
 } from '@/modules/payroll/lib/anulacionPagosReglas'
-import { formatCRC } from '@/modules/payroll/lib/format'
+import { formatCRC, formatFechaHora } from '@/modules/payroll/lib/format'
 
 interface AnularPagoModalProps {
   /** "el aguinaldo 2026" / "la liquidación". */
   que: string
   empleadoNombre: string
   monto: number
+  /** Fecha límite para anular (ISO). */
+  hasta: string
   submitting: boolean
   onCancel: () => void
   onConfirm: (motivo: string) => void
@@ -29,6 +31,7 @@ export function AnularPagoModal({
   que,
   empleadoNombre,
   monto,
+  hasta,
   submitting,
   onCancel,
   onConfirm,
@@ -54,8 +57,9 @@ export function AnularPagoModal({
           ¿Anular el pago de {que} de {empleadoNombre}?
         </h3>
         <p className="mt-1 text-xs leading-5 text-slate-500">
-          Se anula el pago de {formatCRC(monto)}: vuelve a quedar sin pagar y su comprobante deja de
-          valer. Queda en el historial con tu nombre y el motivo.
+          Se anula el pago de {formatCRC(monto)}: vuelve a quedar sin pagar (se puede pagar de
+          nuevo, con un comprobante nuevo) y el comprobante anterior deja de valer. Queda en el
+          historial con tu nombre y el motivo. Se puede anular hasta el {formatFechaHora(hasta)}.
         </p>
         <p className="mt-2 text-xs leading-5 text-amber-800">
           Si la plata ya salió de la cuenta, anular no la devuelve: coordiná la devolución con el

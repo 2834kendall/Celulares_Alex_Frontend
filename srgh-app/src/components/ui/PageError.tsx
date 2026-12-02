@@ -1,5 +1,6 @@
 import { Alert } from '@/components/ui/Alert'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { RetryButton } from '@/components/ui/RetryButton'
 
 interface PageErrorProps {
   /** Titulo de la pantalla que fallo: sigue siendo el `<h1>` de la ruta. */
@@ -22,6 +23,7 @@ export function PageError({ title, backHref, backLabel, children }: PageErrorPro
     <div className="min-w-0 space-y-4">
       <PageHeader title={title} backHref={backHref} backLabel={backLabel} />
       <Alert size="md">{children}</Alert>
+      <RetryButton />
     </div>
   )
 }

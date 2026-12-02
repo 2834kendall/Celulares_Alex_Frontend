@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { NavLinks } from '@/components/layout/NavLinks'
 import { UserMenu } from '@/components/layout/UserMenu'
+import { MobileDrawerPanel } from '@/components/layout/MobileDrawerPanel'
 import { ContextoBanner, ContextoSwitcher } from '@/components/layout/ContextoSwitcher'
 import type { MarcaApariencia } from '@/lib/empresa/get-marca-tema'
 import { shellIdentity } from '@/lib/empresa/marca-label'
@@ -168,6 +169,8 @@ export function AppShell({
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Abrir menú"
+          aria-expanded={drawerOpen}
+          aria-controls="mobile-drawer"
           // El icono mide 16x20, asi que con p-2.5 el boton quedaba en
           // 36x40: por debajo de los 44px de WCAG 2.5.5, y es el control
           // MAS usado de toda la app en un telefono. El minimo solo aplica
@@ -211,7 +214,7 @@ export function AppShell({
             aria-hidden="true"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="animate-slide-in-left relative flex h-full w-72 max-w-[80vw] flex-col bg-[var(--sidebar-bg)] shadow-2xl">
+          <MobileDrawerPanel onClose={() => setDrawerOpen(false)}>
             <div
               className={cn(
                 'flex items-center justify-between border-b px-4 py-4',
@@ -275,7 +278,7 @@ export function AppShell({
                 <NavLinks permisos={permisos} onNavigate={() => setDrawerOpen(false)} />
               )}
             </div>
-          </div>
+          </MobileDrawerPanel>
         </div>
       )}
 

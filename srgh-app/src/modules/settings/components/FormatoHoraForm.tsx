@@ -56,7 +56,8 @@ export function FormatoHoraForm({ formatoActual }: FormatoHoraFormProps) {
     <div className={`${CARD} max-w-xl p-5`}>
       <h2 className="text-sm font-bold text-slate-900">Formato de hora</h2>
       <p className="mt-1 text-xs text-slate-500">
-        Cómo se ven las horas en todo el sistema. No cambia registros ni planilla.
+        Cómo se ven las horas en todo el sistema, en todas las sucursales y en el kiosco. No cambia
+        registros ni planilla.
       </p>
 
       {/* Radios nativos: el grupo se recorre con las flechas del teclado. */}

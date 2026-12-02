@@ -367,6 +367,7 @@ export function LiquidacionesHistorial({
           que="la liquidación"
           empleadoNombre={anulando.empleadoNombre}
           monto={anulando.neto}
+          hasta={anulando.anulableHasta}
           submitting={enviandoAnulacion}
           onCancel={() => setAnulando(null)}
           onConfirm={(motivo) => void anular(anulando, motivo)}

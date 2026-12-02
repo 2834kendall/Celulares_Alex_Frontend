@@ -917,9 +917,9 @@ export function PeriodoDetail({
           titulo={`Este periodo tiene ${periodo.filasOcultas} fila(s) más que no se muestran acá`}
         >
           <p className="text-xs leading-relaxed text-blue-800">
-            Son de sucursales que no tenés asignadas o de otra marca. Los empleados, los avisos y
-            los totales de esta pantalla solo muestran lo visible. El periodo pasa a «pagado» cuando
-            se pagan todas las filas, también esas.
+            Son de sucursales que no tenés asignadas o de otra marca distinta a la elegida en el
+            selector. Los empleados, los avisos y los totales de esta pantalla solo muestran lo
+            visible. El periodo pasa a «pagado» cuando se pagan todas las filas, también esas.
           </p>
         </AvisoDesplegable>
       )}
@@ -938,8 +938,8 @@ export function PeriodoDetail({
           >
             <p className="text-xs leading-relaxed text-amber-800">
               {nombresQueFaltan(periodo.empleadosFaltantes)}. Con contrato activo en las sucursales
-              que ves. «Agregar empleados que falten» los trae con sus horas sin tocar las filas
-              existentes.
+              que ves. «Agregar empleados que falten» los trae con sus horas de asistencia sin tocar
+              las filas existentes.
             </p>
             <button
               type="button"
@@ -1050,8 +1050,9 @@ export function PeriodoDetail({
           titulo={`${conDiasSinHorario.length} empleado(s) con días para revisar`}
         >
           <p className="text-xs leading-relaxed text-sky-800">
+            Marcas en días sin horario, feriados, libres o con ausencia, y días pagados sin horario.
             Ninguno bloquea el pago, pero algunos pueden ser plata pendiente (un feriado trabajado
-            se paga doble). Cada línea dice qué hacer.
+            se paga doble).
           </p>
           <ul className="mt-2 space-y-1 text-xs text-sky-900">
             {conDiasSinHorario.map(({ detalle, dias }) => (

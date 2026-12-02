@@ -95,7 +95,7 @@ describe('<EmployeeFaceSection />', () => {
       renderSection(MODELO_VIEJO)
 
       expect(screen.getByText('Requiere nueva captura')).toBeInTheDocument()
-      expect(screen.getByText(/el kiosco ya no usa este registro/i)).toBeInTheDocument()
+      expect(screen.getByText(/el kiosco ya no lo usa/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /capturar de nuevo/i })).toBeEnabled()
       expect(screen.queryByText(/última captura/i)).not.toBeInTheDocument()
     })

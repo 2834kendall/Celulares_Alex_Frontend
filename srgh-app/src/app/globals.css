@@ -1341,7 +1341,9 @@ h3 {
 }
 
 .auth-link:hover::after,
-.auth-link:focus-visible::after {
+.auth-link:focus-visible::after,
+a:hover > .auth-link::after,
+a:focus-visible > .auth-link::after {
   transform: scaleX(1);
   transform-origin: left;
 }

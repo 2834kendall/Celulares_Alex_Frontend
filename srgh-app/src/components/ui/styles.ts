@@ -55,7 +55,7 @@ export const INPUT_SM =
 export const LABEL = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500'
 
 /** Etiqueta de dato de solo lectura (fichas de detalle, metricas). */
-export const META_LABEL = 'text-[11px] font-semibold uppercase tracking-wide text-slate-500'
+export const META_LABEL = 'text-[11px] font-semibold uppercase tracking-wide text-slate-600'
 
 /** Mensaje de validacion debajo de un campo. */
 export const FIELD_ERROR = 'mt-1.5 text-xs text-rose-600'
@@ -127,7 +127,7 @@ export const TABLE_DESKTOP_WRAP = `hidden @3xl:block ${TABLE_SCROLL}`
  * pegado (ver TABLE_TH) un fondo translucido deja ver las filas pasando por
  * debajo.
  */
-export const TABLE_HEAD = 'text-[10px] uppercase tracking-wide text-slate-500'
+export const TABLE_HEAD = 'text-[11px] uppercase tracking-wide text-slate-600'
 /*
  * El sticky va en cada `th` y no en el `thead`: Safari no posiciona
  * `thead`/`tr` sticky, solo las celdas. Por eso cada celda lleva ademas su
