@@ -42,7 +42,11 @@ los acomoda y la bandeja de "Personalizar" los lista. **Agregar un panel = una e
 | Ausencias de la semana                                                                             | `AUSENCIAS_READ`                                           |
 | Horarios de la semana                                                                              | `HORARIOS_READ` o `HORARIOS_WRITE`                         |
 | Evaluaciones                                                                                       | `EVALUACIONES_READ` o `EVALUACIONES_WRITE`                 |
-| Mi semana · Mis marcas de hoy · Mis ausencias · Mis evaluaciones                                   | `MI_HORARIO_READ` (los datos personales los filtra la RLS) |
+| Mi semana · Mis marcas de hoy · Mis ausencias                                                      | `MI_HORARIO_READ` (los datos personales los filtra la RLS) |
+
+**No hay panel de evaluaciones propias, a propósito:** el empleado no ve sus evaluaciones; son
+para quien tiene permiso de Evaluaciones. Es una regla de la app: la RLS (`evaluaciones_select`)
+todavía le deja a cada quien leer las suyas.
 
 **`allowed` es UX y una primera barrera, como el menú lateral**: cada panel vuelve a chequear su
 permiso cuando carga, en la acción de su módulo.

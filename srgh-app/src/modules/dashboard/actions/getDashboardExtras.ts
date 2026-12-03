@@ -9,14 +9,12 @@ import {
   summarizeAbsences,
   summarizeEvaluations,
   summarizeMyAbsences,
-  summarizeMyEvaluations,
   summarizeWeekSchedule,
   toExpiringContracts,
   type AbsencesSummary,
   type EvaluationsSummary,
   type ExpiringContract,
   type MyAbsencesSummary,
-  type MyEvaluationsSummary,
   type RosterPerson,
   type WeekScheduleSummary,
 } from '@/modules/dashboard/lib/extras'
@@ -266,54 +264,6 @@ export async function getWeekSchedule(todayIso: string): Promise<WeekScheduleSum
     roster,
     week,
     todayIso
-  )
-}
-
-interface MiEvaluacionRow {
-  eve_id: number
-  eve_fecha_evaluacion: string
-  eve_promedio_final: number | null
-  eve_tipo_periodo: string
-}
-
-/* Enough for the columns the panel draws, with room for unscored ones. */
-const MY_EVALUATIONS_LIMIT = 12
-
-/**
- * The reader's own finished evaluations. Self-service like getMyAbsences:
- * the RLS policy `evaluaciones_select` lets everyone read the evaluations of
- * their own contracts, and the filter by employee is explicit for the same
- * reason as there. A draft is never shown: it is the evaluator's work in
- * progress, not a result.
- */
-export async function getMyEvaluations(): Promise<MyEvaluationsSummary | null> {
-  const { supabase, empId } = await getSession()
-  if (!empId) return { evaluations: [], delta: null }
-
-  const { data, error } = await supabase
-    .from('sgrh_evaluaciones')
-    .select(
-      `
-      eve_id, eve_fecha_evaluacion, eve_promedio_final, eve_tipo_periodo,
-      sgrh_historial_laboral!inner ( lab_empleado_id )
-    `
-    )
-    .eq('sgrh_historial_laboral.lab_empleado_id', empId)
-    .neq('eve_estado', 'borrador')
-    .order('eve_fecha_evaluacion', { ascending: false })
-    .order('eve_id', { ascending: false })
-    .limit(MY_EVALUATIONS_LIMIT)
-    .returns<MiEvaluacionRow[]>()
-
-  if (error) return null
-
-  return summarizeMyEvaluations(
-    (data ?? []).map((row) => ({
-      id: row.eve_id,
-      fecha: row.eve_fecha_evaluacion,
-      promedio: row.eve_promedio_final === null ? null : Number(row.eve_promedio_final),
-      periodo: row.eve_tipo_periodo,
-    }))
   )
 }
 
