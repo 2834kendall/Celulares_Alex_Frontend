@@ -339,14 +339,17 @@ export async function getDailyAttendance(dateISO: string): Promise<GetDailyAtten
   // que no alcanza a ver la otra tienda no se entera del traslado y sigue
   // viendo a esa persona en su panel. Es una degradacion aceptable — en el
   // panel solo duplica una fila de lectura, no habilita a nadie a marcar.
-  const { data: elsewhere, error: errElsewhere } = rosterIds.length
-    ? await supabase
-        .from('sgrh_programacion_semanal')
-        .select('prg_historial_laboral_id, prg_sucursal_id')
-        .eq('prg_fecha', dateISO)
-        .in('prg_historial_laboral_id', rosterIds)
-        .returns<{ prg_historial_laboral_id: number; prg_sucursal_id: number }[]>()
-    : { data: [], error: null }
+  //
+  // Sin restriccion de sucursal nadie puede estar "en otra": no se consulta.
+  const { data: elsewhere, error: errElsewhere } =
+    sucursalIds !== null && rosterIds.length
+      ? await supabase
+          .from('sgrh_programacion_semanal')
+          .select('prg_historial_laboral_id, prg_sucursal_id')
+          .eq('prg_fecha', dateISO)
+          .in('prg_historial_laboral_id', rosterIds)
+          .returns<{ prg_historial_laboral_id: number; prg_sucursal_id: number }[]>()
+      : { data: [], error: null }
 
   if (errElsewhere) {
     return { ok: false, error: 'No se pudo cargar la programación del día.' }
@@ -375,31 +378,27 @@ export async function getDailyAttendance(dateISO: string): Promise<GetDailyAtten
     return { ok: true, date: dateISO, data: [] }
   }
 
-  const { data: employmentHistory, error: errHistory } = await supabase
-    .from('sgrh_historial_laboral')
-    .select(
+  // El detalle, las ausencias y las justificaciones salen de los mismos ids,
+  // asi que van juntas; las fotos se firman apenas llega el detalle.
+  const historyRequest = Promise.resolve(
+    supabase
+      .from('sgrh_historial_laboral')
+      .select(
+        `
+        lab_id,
+        lab_empleado_id,
+        lab_sucursal_id,
+        sgrh_empleados ( emp_id, emp_nombre, emp_apellido_1, emp_apellido_2, emp_foto_path ),
+        sgrh_cat_puestos ( pue_nombre )
       `
-      lab_id,
-      lab_empleado_id,
-      lab_sucursal_id,
-      sgrh_empleados ( emp_id, emp_nombre, emp_apellido_1, emp_apellido_2, emp_foto_path ),
-      sgrh_cat_puestos ( pue_nombre )
-    `
-    )
-    // Sin `lab_fecha_fin is null`: si alguien salio de la empresa a mitad de
-    // mes, sus marcas de los dias que si trabajo tienen que seguir viendose
-    // al navegar hacia atras en el panel.
-    .in('lab_id', historyIds)
-    .eq('lab_empresa_id', meta.empresa_id)
-    .returns<EmploymentHistoryRow[]>()
-
-  if (errHistory) {
-    return { ok: false, error: 'No se pudieron cargar los colaboradores.' }
-  }
-
-  if (employmentHistory.length === 0) {
-    return { ok: true, date: dateISO, data: [] }
-  }
+      )
+      // Sin `lab_fecha_fin is null`: si alguien salio de la empresa a mitad de
+      // mes, sus marcas de los dias que si trabajo tienen que seguir viendose
+      // al navegar hacia atras en el panel.
+      .in('lab_id', historyIds)
+      .eq('lab_empresa_id', meta.empresa_id)
+      .returns<EmploymentHistoryRow[]>()
+  )
 
   // Con varios tramos el mismo dia (SGRH-110: uno por sucursal) la fila
   // muestra el que empieza primero: es contra el que se mide la entrada.
@@ -454,15 +453,13 @@ export async function getDailyAttendance(dateISO: string): Promise<GetDailyAtten
     })
   }
 
-  // Catalogo de tipos de tardia de la empresa (pedido al inicio): define
-  // desde que minuto hay tardanza y de que tipo es cada una.
-  if (!tiposResult.ok) {
-    return { ok: false, error: tiposResult.error }
-  }
-
-  const tipos = tiposResult.data
-
-  const [{ data: ausencias }, fotoUrls, { data: justificacionesBloque }] = await Promise.all([
+  const [
+    { data: employmentHistory, error: errHistory },
+    { data: ausencias },
+    fotoUrls,
+    { data: justificacionesBloque },
+  ] = await Promise.all([
+    historyRequest,
     // Ausencias aprobadas que cubren el dia. Leerlas exige AUSENCIAS_READ,
     // que tienen todos los roles que ven este panel; sin el, RLS devuelve cero
     // filas y el panel se ve como antes. Un error tampoco tumba el panel: es un
@@ -470,29 +467,41 @@ export async function getDailyAttendance(dateISO: string): Promise<GetDailyAtten
     supabase
       .from('sgrh_ausencias')
       .select('aus_historial_laboral_id, sgrh_cat_tipos_ausencia ( tau_nombre, tau_es_intradia )')
-      .in(
-        'aus_historial_laboral_id',
-        employmentHistory.map((h) => h.lab_id)
-      )
+      .in('aus_historial_laboral_id', historyIds)
       .eq('aus_estado', 'aprobada')
       .lte('aus_fecha_inicio', dateISO)
       .gte('aus_fecha_fin', dateISO)
       .returns<AusenciaDelDiaRow[]>(),
     // Una sola firma para toda la jornada (ver signEmployeePhotos).
-    signEmployeePhotos(employmentHistory.map((h) => h.sgrh_empleados?.emp_foto_path)),
+    historyRequest.then(({ data }) =>
+      signEmployeePhotos((data ?? []).map((h) => h.sgrh_empleados?.emp_foto_path))
+    ),
     // 2.º bloque justificado sin goce (SGRH-120): no crea ausencia, pero el
     // estado del dia tiene que dejar de pedir que alguien haga algo. Mismo
     // criterio que las ausencias: si falla, el panel sigue.
     supabase
       .from('sgrh_justificaciones_bloque')
       .select('jbl_historial_laboral_id')
-      .in(
-        'jbl_historial_laboral_id',
-        employmentHistory.map((h) => h.lab_id)
-      )
+      .in('jbl_historial_laboral_id', historyIds)
       .eq('jbl_fecha', dateISO)
       .eq('jbl_bloque', 2),
   ])
+
+  if (errHistory) {
+    return { ok: false, error: 'No se pudieron cargar los colaboradores.' }
+  }
+
+  if (employmentHistory.length === 0) {
+    return { ok: true, date: dateISO, data: [] }
+  }
+
+  // Catalogo de tipos de tardia de la empresa (pedido al inicio): define
+  // desde que minuto hay tardanza y de que tipo es cada una.
+  if (!tiposResult.ok) {
+    return { ok: false, error: tiposResult.error }
+  }
+
+  const tipos = tiposResult.data
 
   const segundoBloqueJustificado = new Set(
     (justificacionesBloque ?? []).map((j) => j.jbl_historial_laboral_id)

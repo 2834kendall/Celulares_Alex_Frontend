@@ -199,7 +199,7 @@ describe('gatherMonthlyAttendanceDays', () => {
       5,
       '2026-07-01',
       '2026-07-31',
-      null
+      [100] // Solo con una sucursal elegida o asignada existe "otra sucursal".
     )
 
     expect(result).toEqual({ ok: true, data: [], tipos: DEFAULT_TARDINESS_TYPES })
