@@ -45,5 +45,7 @@ export function AttendanceTabs({
     })
   }
 
-  return <Tabs idPrefix="attendance" ariaLabel="Secciones de asistencia" tabs={tabs} />
+  // `shallow`: la pagina ya trae las tres pestañas renderizadas, asi que
+  // cambiar entre ellas no tiene que repetir las consultas en el servidor.
+  return <Tabs idPrefix="attendance" ariaLabel="Secciones de asistencia" tabs={tabs} shallow />
 }

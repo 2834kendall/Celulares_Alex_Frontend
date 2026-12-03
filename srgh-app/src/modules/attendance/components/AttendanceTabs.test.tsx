@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { AttendanceTabs } from './AttendanceTabs'
 
 const push = vi.fn()
+const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {})
 let searchString = ''
 
 vi.mock('next/navigation', () => ({
@@ -49,12 +50,20 @@ describe('<AttendanceTabs />', () => {
     expect(screen.getByText('Contenido diario')).toBeInTheDocument()
   })
 
-  it('al hacer click en resumen mensual navega agregando el query param', async () => {
+  it('cambiar de pestaña no navega al servidor', async () => {
     renderTabs()
 
     await userEvent.click(screen.getByRole('tab', { name: /Resumen mensual/ }))
 
-    expect(push).toHaveBeenCalledWith('/attendance?tab=resumen')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('al hacer click en resumen mensual agrega el query param a la url', async () => {
+    renderTabs()
+
+    await userEvent.click(screen.getByRole('tab', { name: /Resumen mensual/ }))
+
+    expect(pushState).toHaveBeenCalledWith(null, '', '/attendance?tab=resumen')
   })
 
   it('al volver a diario quita el query param', async () => {
@@ -63,7 +72,7 @@ describe('<AttendanceTabs />', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: /Diario/ }))
 
-    expect(push).toHaveBeenCalledWith('/attendance')
+    expect(pushState).toHaveBeenCalledWith(null, '', '/attendance')
   })
 
   it('preserva otros parametros de la url al cambiar de tab', async () => {
@@ -72,7 +81,7 @@ describe('<AttendanceTabs />', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: /Resumen mensual/ }))
 
-    expect(push).toHaveBeenCalledWith('/attendance?date=2026-07-20&tab=resumen')
+    expect(pushState).toHaveBeenCalledWith(null, '', '/attendance?date=2026-07-20&tab=resumen')
   })
 
   it('sin contenido de justificar no muestra esa pestaña', () => {

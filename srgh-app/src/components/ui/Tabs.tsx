@@ -43,6 +43,13 @@ interface TabsProps<T extends string> {
    * barras de 2–3 pestañas que ya entran en `@sm`.
    */
   textOnlyWhenNarrow?: boolean
+  /**
+   * Cambia de pestaña solo en el navegador, con `history.pushState`: Next
+   * sincroniza `useSearchParams` sin volver a pedir la pagina al servidor.
+   * Usarlo unicamente si la pagina ya envia el contenido de todas las
+   * pestañas y no lee `?tab=` en el servidor.
+   */
+  shallow?: boolean
 }
 
 // Las pestañas tambien responden al toque: sin eso eran el unico control de
@@ -69,6 +76,7 @@ export function Tabs<T extends string>({
   ariaLabel,
   tabs,
   textOnlyWhenNarrow = false,
+  shallow = false,
 }: TabsProps<T>) {
   const router = useRouter()
   const pathname = usePathname()
@@ -94,8 +102,12 @@ export function Tabs<T extends string>({
       params.set('tab', id)
     }
     const query = params.toString()
+    const href = query ? `${pathname}?${query}` : pathname
     if (id !== activeTab.id)
-      confirmLeave(() => router.push(query ? `${pathname}?${query}` : pathname))
+      confirmLeave(() => {
+        if (shallow) window.history.pushState(null, '', href)
+        else router.push(href)
+      })
   }
 
   const grouped = tabs.filter((tab) => !tab.standalone)
