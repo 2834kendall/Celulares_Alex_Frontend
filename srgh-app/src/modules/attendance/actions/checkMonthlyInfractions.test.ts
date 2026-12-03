@@ -125,12 +125,103 @@ describe('checkMonthlyInfractions (server action)', () => {
       .map((r) => r.value)
 
     expect(notifBuilders).toHaveLength(2)
-    expect(notifBuilders[1].insert).toHaveBeenCalledWith(
+    expect(notifBuilders[1].insert).toHaveBeenCalledWith([
       expect.objectContaining({
         ntf_empleado_id: 10,
         ntf_tipo_notificacion: 'advertencia',
-      })
+      }),
+    ])
+  })
+
+  it('con dos contratos activos inserta una sola advertencia', async () => {
+    const client = createSupabaseClientMock({
+      sgrh_usuarios_empresa_rol: { data: [{ uer_sucursal_id: 100 }], error: null },
+      sgrh_historial_laboral: {
+        data: [
+          { lab_id: 1, lab_empleado_id: 10, lab_sucursal_id: 100 },
+          { lab_id: 2, lab_empleado_id: 10, lab_sucursal_id: 100 },
+        ],
+        error: null,
+      },
+      sgrh_cat_tipos_tardia: { data: [], error: null },
+      sgrh_programacion_semanal: {
+        data: [
+          ...[1, 2].map((id) => ({
+            prg_historial_laboral_id: id,
+            prg_sucursal_id: 100,
+            prg_fecha: '2026-07-01',
+            prg_es_dia_libre: false,
+            prg_es_feriado: false,
+            prg_hora_entrada_custom: null,
+            sgrh_cat_horarios: { hor_hora_entrada: '08:00:00' },
+          })),
+          ...[1, 2].map((id) => ({
+            prg_historial_laboral_id: id,
+            prg_sucursal_id: 100,
+            prg_fecha: '2026-07-02',
+            prg_es_dia_libre: false,
+            prg_es_feriado: false,
+            prg_hora_entrada_custom: null,
+            sgrh_cat_horarios: { hor_hora_entrada: '08:00:00' },
+          })),
+          ...[1, 2].map((id) => ({
+            prg_historial_laboral_id: id,
+            prg_sucursal_id: 100,
+            prg_fecha: '2026-07-03',
+            prg_es_dia_libre: false,
+            prg_es_feriado: false,
+            prg_hora_entrada_custom: null,
+            sgrh_cat_horarios: { hor_hora_entrada: '08:00:00' },
+          })),
+        ],
+        error: null,
+      },
+      sgrh_justificaciones_bloque: { data: [], error: null },
+      sgrh_ausencias: { data: [], error: null },
+      sgrh_marcas_asistencia: {
+        data: [
+          ...[1, 2].map((id) => ({
+            mar_historial_laboral_id: id,
+            mar_tipo: 'entrada',
+            mar_fecha_hora: '2026-07-01 08:05:00',
+          })),
+          ...[1, 2].map((id) => ({
+            mar_historial_laboral_id: id,
+            mar_tipo: 'entrada',
+            mar_fecha_hora: '2026-07-02 08:05:00',
+          })),
+          ...[1, 2].map((id) => ({
+            mar_historial_laboral_id: id,
+            mar_tipo: 'entrada',
+            mar_fecha_hora: '2026-07-03 08:05:00',
+          })),
+        ],
+        error: null,
+      },
+      sgrh_notificaciones: [
+        { data: [], error: null },
+        { data: null, error: null },
+      ],
+    })
+    mockCreateClient.mockResolvedValue(
+      client as unknown as Awaited<ReturnType<typeof createClient>>
     )
+
+    const result = await checkMonthlyInfractions()
+
+    expect(result).toEqual({ ok: true })
+
+    const notifBuilders = client.from.mock.results
+      .filter((_r, i) => client.from.mock.calls[i][0] === 'sgrh_notificaciones')
+      .map((r) => r.value)
+
+    expect(notifBuilders).toHaveLength(2)
+    expect(notifBuilders[1].insert).toHaveBeenCalledWith([
+      expect.objectContaining({
+        ntf_empleado_id: 10,
+        ntf_tipo_notificacion: 'advertencia',
+      }),
+    ])
   })
 
   it('no inserta una segunda advertencia si ya se aviso este mes', async () => {
@@ -161,7 +252,7 @@ describe('checkMonthlyInfractions (server action)', () => {
         data: [],
         error: null,
       },
-      sgrh_notificaciones: { data: [{ ntf_id: 5 }], error: null },
+      sgrh_notificaciones: { data: [{ ntf_empleado_id: 10 }], error: null },
     })
     mockCreateClient.mockResolvedValue(
       client as unknown as Awaited<ReturnType<typeof createClient>>
