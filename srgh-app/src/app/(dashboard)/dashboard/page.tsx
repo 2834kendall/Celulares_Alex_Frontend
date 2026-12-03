@@ -15,7 +15,6 @@ import {
   getDashboardEvaluations,
   getExpiringContracts,
   getMyAbsences,
-  getMyEvaluations,
   getWeekSchedule,
 } from '@/modules/dashboard/actions/getDashboardExtras'
 import { getDashboardPeople } from '@/modules/dashboard/actions/getDashboardPeople'
@@ -30,7 +29,6 @@ import { DayScene, type DayPeriod } from '@/modules/dashboard/components/DayScen
 import { EvaluationsWidget } from '@/modules/dashboard/components/EvaluationsWidget'
 import { MonthTardinessWidget } from '@/modules/dashboard/components/MonthTardinessWidget'
 import { MyAbsencesWidget } from '@/modules/dashboard/components/MyAbsencesWidget'
-import { MyEvaluationsWidget } from '@/modules/dashboard/components/MyEvaluationsWidget'
 import { MyMarksWidget } from '@/modules/dashboard/components/MyMarksWidget'
 import { MyWeekWidget } from '@/modules/dashboard/components/MyWeekWidget'
 import { NewHiresWidget } from '@/modules/dashboard/components/NewHiresWidget'
@@ -46,7 +44,6 @@ import {
   DEMO_CONTRACTS,
   DEMO_MONTH,
   DEMO_MY_DAY,
-  DEMO_MY_EVALUATIONS,
   DEMO_RECRUITMENT,
   DEMO_SETTLEMENTS,
   DEMO_TEAM,
@@ -179,7 +176,6 @@ export default async function DashboardPage({
     realEvaluations,
     realContracts,
     realMyAbsences,
-    realMyEvaluations,
     realWeekSchedule,
   ] = await Promise.all([
     getEmpresaNombre(),
@@ -203,7 +199,6 @@ export default async function DashboardPage({
     loads('evaluations') ? getDashboardEvaluations(todayIso) : null,
     loads('contracts') ? getExpiringContracts(todayIso) : null,
     loads('my-absences') ? getMyAbsences(todayIso) : null,
-    loads('my-evaluations') ? getMyEvaluations() : null,
     loads('team-schedule') ? getWeekSchedule(todayIso) : null,
   ])
 
@@ -253,7 +248,6 @@ export default async function DashboardPage({
   const evaluations = isDemo ? demoEvaluations(todayIso) : realEvaluations
   const contracts = isDemo ? DEMO_CONTRACTS : realContracts
   const myAbsences = isDemo ? demoMyAbsences(todayIso) : realMyAbsences
-  const myEvaluations = isDemo ? DEMO_MY_EVALUATIONS : realMyEvaluations
   const weekSchedule = isDemo ? demoWeekSchedule(todayIso) : realWeekSchedule
 
   const todayMonth = Number(todayIso.split('-')[1])
@@ -295,8 +289,6 @@ export default async function DashboardPage({
     settlements: () => settlements && <SettlementsWidget settlements={settlements} step={10} />,
     'my-marks': () => myDay && <MyMarksWidget summary={myDay} step={11} />,
     'my-absences': () => myAbsences && <MyAbsencesWidget summary={myAbsences} step={15} />,
-    'my-evaluations': () =>
-      myEvaluations && <MyEvaluationsWidget summary={myEvaluations} step={16} />,
     'team-schedule': () => weekSchedule && <TeamScheduleWidget summary={weekSchedule} step={17} />,
     absences: () => absences && <AbsencesWidget summary={absences} step={12} />,
     evaluations: () => evaluations && <EvaluationsWidget summary={evaluations} step={13} />,

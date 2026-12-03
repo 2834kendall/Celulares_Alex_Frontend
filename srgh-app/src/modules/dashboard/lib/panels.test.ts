@@ -31,7 +31,6 @@ describe('resolvePanels', () => {
       'settlements',
       'my-marks',
       'my-absences',
-      'my-evaluations',
       'team-schedule',
       'absences',
       'evaluations',
@@ -63,7 +62,7 @@ describe('resolvePanels', () => {
     const panels = resolvePanels({ order: ['payroll', 'attendance'], hidden: [], sizes: {} }, ALL)
 
     expect(ids(panels).slice(0, 2)).toEqual(['payroll', 'attendance'])
-    expect(ids(panels)).toHaveLength(17)
+    expect(ids(panels)).toHaveLength(16)
   })
 
   it('drops from a stored order what the role lost, and ignores duplicates', () => {
@@ -108,6 +107,28 @@ describe('toPrefs', () => {
 })
 
 describe('dashboardPrefsSchema', () => {
+  it('keeps a saved layout that still names a removed panel', () => {
+    const parsed = dashboardPrefsSchema.safeParse({
+      order: ['payroll', 'my-evaluations', 'team'],
+      hidden: ['my-evaluations'],
+      sizes: { 'my-evaluations': 6, team: 6 },
+    })
+
+    expect(parsed.data).toEqual({ order: ['payroll', 'team'], hidden: [], sizes: { team: 6 } })
+  })
+
+  it('fills the row left for an employee with the last of their panels', () => {
+    const panels = resolvePanels(DEFAULT_PREFS, [PERMISOS.MI_HORARIO_READ])
+
+    expect(panels.map((panel) => panel.size)).toEqual([3, 3, 6])
+  })
+
+  it('never offers an employee their own evaluations', () => {
+    const panels = ids(resolvePanels(DEFAULT_PREFS, [PERMISOS.MI_HORARIO_READ]))
+
+    expect(panels).toEqual(['my-week', 'my-marks', 'my-absences'])
+  })
+
   it('rejects panels and sizes that do not exist', () => {
     expect(dashboardPrefsSchema.safeParse({ order: ['nope'], hidden: [], sizes: {} }).success).toBe(
       false
@@ -115,5 +136,6 @@ describe('dashboardPrefsSchema', () => {
     expect(
       dashboardPrefsSchema.safeParse({ order: [], hidden: [], sizes: { team: 5 } }).success
     ).toBe(false)
+    expect(dashboardPrefsSchema.safeParse({ order: [], hidden: [], sizes: [] }).success).toBe(false)
   })
 })

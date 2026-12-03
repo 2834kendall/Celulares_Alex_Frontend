@@ -4,7 +4,6 @@ import {
   getDashboardEvaluations,
   getExpiringContracts,
   getMyAbsences,
-  getMyEvaluations,
   getWeekSchedule,
 } from './getDashboardExtras'
 import { createClient } from '@/lib/supabase/server'
@@ -96,10 +95,9 @@ describe('dashboard optional loaders authorization and failures', () => {
     expect(from).not.toHaveBeenCalled()
   })
 
-  it('returns empty personal panels without an employee identity', async () => {
+  it('returns an empty personal panel without an employee identity', async () => {
     const { from } = setup({ empresa_id: 1, permisos: ['AUSENCIAS_READ', 'EVALUACIONES_READ'] })
     expect(await getMyAbsences(today)).toEqual({ pending: 0, absences: [] })
-    expect(await getMyEvaluations()).toEqual({ evaluations: [], delta: null })
     expect(from).not.toHaveBeenCalled()
   })
 
@@ -110,22 +108,10 @@ describe('dashboard optional loaders authorization and failures', () => {
     expect(query.gte).toHaveBeenCalledWith('aus_fecha_fin', '2026-10-07')
   })
 
-  it('excludes evaluation drafts, bounds history and filters to the reader', async () => {
-    const { query } = setup({ empresa_id: 1, emp_id: 42, permisos: ['EVALUACIONES_READ'] })
-    await getMyEvaluations()
-    expect(query.eq).toHaveBeenCalledWith('sgrh_historial_laboral.lab_empleado_id', 42)
-    expect(query.neq).toHaveBeenCalledWith('eve_estado', 'borrador')
-    expect(query.limit).toHaveBeenCalledWith(12)
-    expect(query.order).toHaveBeenCalledWith('eve_fecha_evaluacion', { ascending: false })
+  it('represents personal query failure as unavailable, not empty', async () => {
+    setup({ empresa_id: 1, emp_id: 42 }, { message: 'offline' })
+    expect(await getMyAbsences(today)).toBeNull()
   })
-
-  it.each([() => getMyAbsences(today), () => getMyEvaluations()])(
-    'represents personal query failure as unavailable, not empty',
-    async (load) => {
-      setup({ empresa_id: 1, emp_id: 42 }, { message: 'offline' })
-      expect(await load()).toBeNull()
-    }
-  )
 
   it('filters active roster by company and stops when the roster fails', async () => {
     const { query, from } = setup(
