@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MyWeekWidget } from './MyWeekWidget'
-import { MyEvaluationsWidget } from './MyEvaluationsWidget'
 import { TeamWidget } from './TeamWidget'
 import type { MyDayAssignment } from '@/modules/schedules/actions/getMySchedule'
-import type { MyEvaluation } from '../lib/extras'
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -30,11 +28,6 @@ const day = (patch: Partial<MyDayAssignment> = {}): MyDayAssignment => ({
   branchName: 'Central',
   ...patch,
 })
-const evaluations: MyEvaluation[] = [
-  { id: 1, fecha: '1 oct 2026', fechaCorta: 'oct 26', promedio: 6, periodo: 'Mensual' },
-  { id: 2, fecha: '1 nov 2026', fechaCorta: 'nov 26', promedio: 9, periodo: 'Sorpresa' },
-]
-
 describe('personal weekly dashboard', () => {
   it('explains missing schedules and links to the personal schedule', () => {
     render(<MyWeekWidget days={[]} weeklyTotal={0} todayIso="2026-11-02" />)
@@ -135,36 +128,6 @@ describe('personal weekly dashboard', () => {
     fireEvent.pointerEnter(screen.getAllByRole('button')[1])
     expect(screen.getByText('Norte')).toBeInTheDocument()
     expect(screen.queryByText('Diurno · Central')).not.toBeInTheDocument()
-  })
-})
-
-describe('personal evaluation dashboard', () => {
-  it('shows an empty state without a gauge or history', () => {
-    render(<MyEvaluationsWidget summary={{ evaluations: [], delta: null }} />)
-    expect(screen.getByText('Todavía no tenés evaluaciones registradas.')).toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-  })
-  it('shows a single evaluation without a trend or history strip', () => {
-    render(<MyEvaluationsWidget summary={{ evaluations: [evaluations[0]], delta: null }} />)
-    expect(screen.getByText('6')).toBeInTheDocument()
-    expect(screen.getByText('Mensual · 1 oct 2026')).toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-    expect(screen.queryByText(/respecto a la anterior/)).not.toBeInTheDocument()
-  })
-  it('previews an older evaluation and restores the latest on pointer leave', () => {
-    render(<MyEvaluationsWidget summary={{ evaluations, delta: 3 }} />)
-    expect(screen.getByText('+3 respecto a la anterior')).toBeInTheDocument()
-    fireEvent.pointerEnter(screen.getAllByRole('listitem')[0])
-    expect(screen.getByText('6')).toBeInTheDocument()
-    expect(screen.queryByText(/respecto a la anterior/)).not.toBeInTheDocument()
-    fireEvent.pointerLeave(screen.getByRole('list'))
-    expect(screen.getByText('9')).toBeInTheDocument()
-    expect(screen.getByText('+3 respecto a la anterior')).toBeInTheDocument()
-  })
-  it.each([-2, 0])('shows a negative trend or suppresses an unchanged score (%s)', (delta) => {
-    render(<MyEvaluationsWidget summary={{ evaluations, delta }} />)
-    if (delta < 0) expect(screen.getByText('−2 respecto a la anterior')).toBeInTheDocument()
-    else expect(screen.queryByText(/respecto a la anterior/)).not.toBeInTheDocument()
   })
 })
 

@@ -8,7 +8,6 @@ import type { PendingSettlement } from '@/modules/dashboard/components/Settlemen
 import {
   describeMyDay,
   summarizeMyAbsences,
-  summarizeMyEvaluations,
   type WeekScheduleSummary,
   type AbsencesSummary,
   type EvaluationsSummary,
@@ -369,15 +368,6 @@ export function demoMyAbsences(todayIso: string) {
     todayIso
   )
 }
-
-/** Five evaluations climbing, with one dip. */
-export const DEMO_MY_EVALUATIONS = summarizeMyEvaluations([
-  { id: 1, fecha: '2025-09-12', promedio: 7.4, periodo: 'trimestral' },
-  { id: 2, fecha: '2025-12-10', promedio: 8.1, periodo: 'trimestral' },
-  { id: 3, fecha: '2026-03-14', promedio: 7.8, periodo: 'trimestral' },
-  { id: 4, fecha: '2026-06-11', promedio: 8.6, periodo: 'trimestral' },
-  { id: 5, fecha: '2026-09-15', promedio: 9.1, periodo: 'trimestral' },
-])
 
 /** A week with a thinner weekend and three people nobody scheduled. */
 export function demoWeekSchedule(todayIso: string): WeekScheduleSummary {

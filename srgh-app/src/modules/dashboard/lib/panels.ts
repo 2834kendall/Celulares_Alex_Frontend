@@ -24,7 +24,6 @@ export const PANEL_IDS = [
   'settlements',
   'my-marks',
   'my-absences',
-  'my-evaluations',
   'team-schedule',
   'absences',
   'evaluations',
@@ -141,17 +140,9 @@ export const PANELS: readonly PanelDefinition[] = [
     id: 'my-absences',
     label: 'Mis ausencias',
     description: 'Tus vacaciones, permisos e incapacidades, y cómo va cada solicitud.',
-    defaultSize: 3,
+    defaultSize: 6,
     // Mismo público que "Mi semana". No pide un permiso de ausencias: la RLS
     // ya deja a cada quien leer las de sus propios contratos.
-    allowed: has(PERMISOS.MI_HORARIO_READ),
-  },
-  {
-    id: 'my-evaluations',
-    label: 'Mis evaluaciones',
-    description: 'Tu última evaluación y cómo vienen las anteriores.',
-    defaultSize: 3,
-    // Mismo criterio que "Mis ausencias": la RLS ya deja leer las propias.
     allowed: has(PERMISOS.MI_HORARIO_READ),
   },
   {
@@ -200,7 +191,27 @@ export const PANEL_BY_ID = Object.fromEntries(PANELS.map((panel) => [panel.id, p
  * untrusted input: parsed with the schema and then passed through
  * resolvePanels, which is what the page actually uses.
  */
-export const dashboardPrefsSchema = z.object({
+/* Panels that were removed. A saved layout may still name them, and one
+   unknown id would otherwise reset the whole layout to the default. */
+const RETIRED_PANEL_IDS: readonly unknown[] = ['my-evaluations']
+
+function dropRetiredPanels(value: unknown) {
+  if (typeof value !== 'object' || value === null) return value
+
+  const { order, hidden, sizes } = value as Record<string, unknown>
+  const kept = (id: unknown) => !RETIRED_PANEL_IDS.includes(id)
+
+  return {
+    order: Array.isArray(order) ? order.filter(kept) : order,
+    hidden: Array.isArray(hidden) ? hidden.filter(kept) : hidden,
+    sizes:
+      typeof sizes === 'object' && sizes !== null && !Array.isArray(sizes)
+        ? Object.fromEntries(Object.entries(sizes).filter(([id]) => kept(id)))
+        : sizes,
+  }
+}
+
+const storedPrefsSchema = z.object({
   order: z.array(z.enum(PANEL_IDS)).max(PANEL_IDS.length * 2),
   hidden: z.array(z.enum(PANEL_IDS)).max(PANEL_IDS.length * 2),
   sizes: z.partialRecord(
@@ -208,6 +219,8 @@ export const dashboardPrefsSchema = z.object({
     z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(6)])
   ),
 })
+
+export const dashboardPrefsSchema = z.preprocess(dropRetiredPanels, storedPrefsSchema)
 
 export type DashboardPrefs = z.infer<typeof dashboardPrefsSchema>
 

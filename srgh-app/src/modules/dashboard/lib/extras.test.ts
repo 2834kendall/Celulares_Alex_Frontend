@@ -7,7 +7,6 @@ import {
   summarizeAbsences,
   summarizeEvaluations,
   summarizeMyAbsences,
-  summarizeMyEvaluations,
   summarizeWeekSchedule,
   toExpiringContracts,
   type RosterPerson,
@@ -312,40 +311,5 @@ describe('summarizeWeekSchedule', () => {
     )
 
     expect(summary.days[0].working).toBe(1)
-  })
-})
-
-describe('summarizeMyEvaluations', () => {
-  const evaluation = (id: number, fecha: string, promedio: number | null) => ({
-    id,
-    fecha,
-    promedio,
-    periodo: 'periodo_prueba',
-  })
-
-  it('orders them oldest first and compares the last two', () => {
-    const summary = summarizeMyEvaluations([
-      evaluation(3, '2026-09-15', 9.1),
-      evaluation(1, '2026-03-14', 7.8),
-      evaluation(2, '2026-06-11', 8.6),
-    ])
-
-    expect(summary.evaluations.map((e) => e.id)).toEqual([1, 2, 3])
-    expect(summary.evaluations[2]).toMatchObject({
-      fecha: '15 sep 2026',
-      fechaCorta: 'sep 26',
-      periodo: 'Periodo prueba',
-    })
-    expect(summary.delta).toBe(0.5)
-  })
-
-  it('skips the ones without a score and has no delta with a single one', () => {
-    const summary = summarizeMyEvaluations([
-      evaluation(1, '2026-03-14', null),
-      evaluation(2, '2026-06-11', 8),
-    ])
-
-    expect(summary.evaluations).toHaveLength(1)
-    expect(summary.delta).toBeNull()
   })
 })

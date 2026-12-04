@@ -2543,12 +2543,6 @@ a:focus-visible > .auth-link::after {
   color: #fff;
 }
 
-/* Medidor circular (ver MyEvaluationsWidget): al señalar otra evaluacion el
-   arco se desliza hasta su valor. */
-.dash-gauge {
-  transition: stroke-dashoffset 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
-}
-
 /* Cifra dentro de un panel: se destaca al pasarle por encima. */
 .dash-figure {
   transition: background-color 0.2s ease-out;
@@ -2628,17 +2622,6 @@ a:focus-visible > .auth-link::after {
     transform-origin: center bottom;
     animation: dash-column 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
     animation-delay: calc(var(--i, 0) * 70ms + 250ms);
-  }
-
-  /* El medidor se llena desde vacio al aparecer. */
-  @keyframes dash-gauge {
-    from {
-      stroke-dashoffset: 100;
-    }
-  }
-
-  .dash-gauge {
-    animation: dash-gauge 0.9s cubic-bezier(0.3, 0.8, 0.4, 1) 0.25s backwards;
   }
 
   /* Calendario: sus dias saltan en fila mientras el puntero esta encima. */

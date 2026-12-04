@@ -307,69 +307,6 @@ export function summarizeWeekSchedule(
   }
 }
 
-/* ----------------------------------------------------------- my evaluations */
-
-export interface MyEvaluationSource {
-  id: number
-  /** "YYYY-MM-DD" */
-  fecha: string
-  promedio: number | null
-  /** Period it covers, as stored ("trimestral", "periodo_prueba"…). */
-  periodo: string
-}
-
-export interface MyEvaluation {
-  id: number
-  /** "7 oct 2026" */
-  fecha: string
-  /** "oct 26": what fits under a column. */
-  fechaCorta: string
-  promedio: number
-  /** "Trimestral" */
-  periodo: string
-}
-
-export interface MyEvaluationsSummary {
-  /** Oldest first, so they read left to right as columns. */
-  evaluations: MyEvaluation[]
-  /** Latest score minus the one before; null with fewer than two. */
-  delta: number | null
-}
-
-const MY_EVALUATIONS_SHOWN = 6
-
-function periodLabel(periodo: string) {
-  const words = periodo.replace(/_/g, ' ').trim()
-  return words ? words[0].toUpperCase() + words.slice(1) : 'Evaluación'
-}
-
-/** The reader's last evaluations that have a score, oldest first. */
-export function summarizeMyEvaluations(evaluations: MyEvaluationSource[]): MyEvaluationsSummary {
-  const scored = evaluations
-    .flatMap((evaluation) =>
-      evaluation.promedio === null ? [] : [{ ...evaluation, promedio: evaluation.promedio }]
-    )
-    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id)
-    .slice(-MY_EVALUATIONS_SHOWN)
-
-  const latest = scored[scored.length - 1]
-  const previous = scored[scored.length - 2]
-
-  return {
-    evaluations: scored.map((evaluation) => {
-      const [year, month] = evaluation.fecha.split('-').map(Number)
-      return {
-        id: evaluation.id,
-        fecha: `${shortDate(evaluation.fecha)} ${year}`,
-        fechaCorta: `${MONTHS_SHORT[month - 1]} ${String(year).slice(2)}`,
-        promedio: evaluation.promedio,
-        periodo: periodLabel(evaluation.periodo),
-      }
-    }),
-    delta: latest && previous ? Math.round((latest.promedio - previous.promedio) * 10) / 10 : null,
-  }
-}
-
 /* -------------------------------------------------------------- evaluations */
 
 export interface EvaluationSource {

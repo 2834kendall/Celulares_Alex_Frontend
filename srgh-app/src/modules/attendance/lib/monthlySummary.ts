@@ -129,6 +129,9 @@ export type GatherMonthlyAttendanceResult =
     }
   | { ok: false; error: string }
 
+/** Tope de filas que PostgREST devuelve por consulta. */
+const MAX_ROWS = 1000
+
 /**
  * Reune, por cada colaborador que trabajo en el rango dentro de las
  * sucursales que ve el usuario, sus dias programados con la hora de entrada
@@ -248,15 +251,22 @@ export const gatherMonthlyAttendanceDays = cache(async function gatherMonthlyAtt
   // Quien tiene programacion en el rango pero TODA en otras sucursales no
   // entra: sus tardias se cuentan en el reporte de la tienda donde trabajo,
   // y sumarlo aca con cero seria contarlo dos veces en dos paneles.
-  const { data: enOtras, error: errOtras } = rosterIds.length
-    ? await supabase
-        .from('sgrh_programacion_semanal')
-        .select('prg_historial_laboral_id')
-        .gte('prg_fecha', start)
-        .lte('prg_fecha', end)
-        .in('prg_historial_laboral_id', rosterIds)
-        .returns<{ prg_historial_laboral_id: number }[]>()
-    : { data: [], error: null }
+  // Sin restriccion de sucursal, `assignments` ya trae toda la programacion
+  // del rango y preguntarla otra vez es un viaje de mas. Salvo que haya llegado
+  // al tope de filas por respuesta: ahi puede venir cortada.
+  const completa =
+    sucursalScope === null && !errAssignments && (assignments?.length ?? 0) < MAX_ROWS
+  const { data: enOtras, error: errOtras } = completa
+    ? { data: assignments ?? [], error: null }
+    : rosterIds.length
+      ? await supabase
+          .from('sgrh_programacion_semanal')
+          .select('prg_historial_laboral_id')
+          .gte('prg_fecha', start)
+          .lte('prg_fecha', end)
+          .in('prg_historial_laboral_id', rosterIds)
+          .returns<{ prg_historial_laboral_id: number }[]>()
+      : { data: [], error: null }
 
   if (errOtras) {
     return { ok: false, error: 'No se pudieron calcular las tardías y las ausencias del mes.' }
