@@ -25,6 +25,12 @@ export type LoadDayJourneyResult =
        * El receso es uno por dia (SGRH-120), no uno por bloque.
        */
       recesoTomado: boolean
+      /**
+       * Ya marco un inicio de almuerzo ese dia, en cualquier bloque. En jornada
+       * partida la jornada del segundo bloque empieza vacia, y sin esto el
+       * kiosco volvia a ofrecer el almuerzo despues de la salida del primero.
+       */
+      almuerzoTomado: boolean
     }
   | { ok: false; error: string }
 
@@ -81,6 +87,7 @@ export async function loadDayJourney(
     journey: groupIntoDayJourney(delBloqueActual),
     salidas: salidas.length,
     recesoTomado: marks.some((m) => m.tipo === 'inicio_receso'),
+    almuerzoTomado: marks.some((m) => m.tipo === 'inicio_almuerzo'),
     snapshot: [...(data ?? [])]
       .sort((a, b) => a.mar_id - b.mar_id)
       .map((m) => [m.mar_id, m.mar_tipo, m.mar_fecha_hora.replace('T', ' ').slice(0, 19)]),
@@ -108,6 +115,7 @@ interface BloqueProgramacionRow {
   prg_hora_entrada_custom: string | null
   prg_hora_salida_custom: string | null
   prg_hora_inicio_break_custom: string | null
+  prg_hora_inicio_almuerzo_custom: string | null
   sgrh_cat_horarios: {
     hor_hora_entrada: string
     hor_hora_salida: string
@@ -133,6 +141,11 @@ export type BloquesDelDiaResult =
        * importa si el tramo de ESTE kiosco es el que lo trae.
        */
       tieneReceso: boolean
+      /**
+       * Algun tramo del dia trae almuerzo. Las plantillas siempre lo traen
+       * (columna NOT NULL); un horario personalizado puede guardarse sin el.
+       */
+      tieneAlmuerzo: boolean
     }
   | { ok: false; error: string }
 
@@ -154,7 +167,7 @@ export async function bloquesDelDia(
     .from('sgrh_programacion_semanal')
     .select(
       `prg_sucursal_id, prg_es_dia_libre, prg_hora_entrada_custom, prg_hora_salida_custom,
-       prg_hora_inicio_break_custom,
+       prg_hora_inicio_break_custom, prg_hora_inicio_almuerzo_custom,
        sgrh_cat_horarios ( hor_hora_entrada, hor_hora_salida, hor_hora_entrada_2, hor_hora_salida_2,
          hor_hora_inicio_break )`
     )
@@ -175,6 +188,18 @@ export async function bloquesDelDia(
       ? r.prg_hora_inicio_break_custom !== null
       : Boolean(r.sgrh_cat_horarios?.hor_hora_inicio_break)
   )
+  // Misma regla para el almuerzo: con horas propias manda el almuerzo propio
+  // (null = "sin almuerzo"). Una plantilla lo trae, salvo la de jornada
+  // partida: ahi el almuerzo es el hueco entre los dos bloques (createSchedule
+  // guarda ese hueco en las columnas del almuerzo, que son obligatorias) y no
+  // se marca aparte.
+  const tieneAlmuerzo = tramos.some((r) => {
+    if (r.prg_hora_entrada_custom && r.prg_hora_salida_custom) {
+      return r.prg_hora_inicio_almuerzo_custom !== null
+    }
+    const cat = r.sgrh_cat_horarios
+    return cat !== null && !(cat.hor_hora_entrada_2 && cat.hor_hora_salida_2)
+  })
   const bloques = tramos
     .flatMap((r) => {
       const cat = r.sgrh_cat_horarios
@@ -193,7 +218,7 @@ export async function bloquesDelDia(
     })
     .sort((a, b) => a.inicio.localeCompare(b.inicio))
 
-  return { ok: true, bloques, tieneReceso }
+  return { ok: true, bloques, tieneReceso, tieneAlmuerzo }
 }
 
 /**
@@ -203,6 +228,14 @@ export async function bloquesDelDia(
  */
 export function breakAvailable(tieneReceso: boolean, recesoTomado: boolean): boolean {
   return tieneReceso && !recesoTomado
+}
+
+/**
+ * Lo mismo para el almuerzo: uno por dia aunque la jornada sea partida. Un
+ * almuerzo abierto en este bloque lo sigue cerrando la secuencia.
+ */
+export function lunchAvailable(tieneAlmuerzo: boolean, almuerzoTomado: boolean): boolean {
+  return tieneAlmuerzo && !almuerzoTomado
 }
 
 export function scheduledBlockAtTime(

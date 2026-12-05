@@ -32,6 +32,7 @@ import { useOfflineSync } from '@/modules/attendance/components/kiosk/useOffline
 import {
   FaceScan,
   preloadFaceScan,
+  type FaceScanFailureKind,
   type FaceScanMetrics,
 } from '@/modules/attendance/components/kiosk/face/FaceScan'
 import { FORMATO_HORA_DEFAULT, formatHora, type FormatoHora } from '@/lib/time/formatoHora'
@@ -172,6 +173,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
   // el servidor valida la secuencia.
   const [allowed, setAllowed] = useState<MarkType[] | null>(null)
   const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [exitOpensAt, setExitOpensAt] = useState<string | null>(null)
   const [loadingOptions, setLoadingOptions] = useState(false)
   // Numero de la ultima consulta: si la persona cambia antes de que vuelva la
   // respuesta anterior, esa respuesta vieja se descarta.
@@ -180,7 +182,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
   const coordinatesRequest = useRef(0)
   const marking = useRef(false)
 
-  const { isOnline, pendingCount, discardedCount, submitMark } = useOfflineSync()
+  const { isOnline, pendingCount, submitMark } = useOfflineSync()
   const now = useClock()
   useWakeLock()
 
@@ -207,6 +209,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     setSuccessLabel(null)
     setSubmittingTipo(null)
     setAllowed(null)
+    setExitOpensAt(null)
     setOptionsError(null)
     setLoadingOptions(false)
   }, [])
@@ -222,6 +225,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
 
       if (result.ok) {
         setAllowed(result.allowed)
+        setExitOpensAt(result.exitOpensAt ?? null)
       } else {
         setAllowed([])
         setOptionsError(result.error)
@@ -296,11 +300,14 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     [fetchOptions]
   )
 
-  const handleFaceUnavailable = useCallback((reason: string) => {
-    setFailure({
-      titulo: 'La cámara no está disponible',
-      detalle: `${reason} ${AVISA_AL_ENCARGADO}`,
-    })
+  const handleFaceUnavailable = useCallback((reason: string, kind: FaceScanFailureKind) => {
+    setFailure(
+      kind === 'camara'
+        ? { titulo: 'La cámara no está disponible', detalle: `${reason} ${AVISA_AL_ENCARGADO}` }
+        : // La camara anda: el escaneo no llego a una captura valida a
+          // tiempo. El motivo ya dice que hacer (luz, lentes, quedarse quieto).
+          { titulo: 'No pudimos escanear tu rostro', detalle: reason }
+    )
   }, [])
 
   // Superficie plana en vez de rostro: se rechaza en el cliente, sin gastar
@@ -441,6 +448,14 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
             </p>
           ) : optionsError ? (
             <p className="max-w-sm text-base font-medium text-amber-800">{optionsError}</p>
+          ) : visibleMarks.length === 0 && exitOpensAt ? (
+            // Sigue trabajando: ya no le queda receso ni almuerzo y todavia
+            // no es la hora de salir.
+            <p className="max-w-sm text-lg font-medium text-slate-600">
+              Por ahora no tenés nada que marcar. Tu salida se habilita a las{' '}
+              {/* En 12h la hora ya termina en punto ("8:45 p. m."): sin otro. */}
+              {formatHora(exitOpensAt, formatoHora)?.replace(/\.?$/, '.')}
+            </p>
           ) : visibleMarks.length === 0 ? (
             <p className="text-lg font-medium text-slate-600">Ya registraste tu salida de hoy.</p>
           ) : (
@@ -514,16 +529,10 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
         <p className="mt-1 text-sm text-slate-500 sm:text-base">{clock?.fecha ?? ' '}</p>
       </header>
 
-      {discardedCount > 0 && (
-        <div className="flex max-w-full items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-center text-sm font-semibold text-rose-800">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span className="min-w-0">
-            {discardedCount} marca{discardedCount === 1 ? '' : 's'} sin registrar — avisá al
-            encargado
-          </span>
-        </div>
-      )}
-
+      {/* Sin aviso de «marcas sin registrar»: los kioscos siempre tienen
+          internet, asi que una marca rechazada en la cola es rarisima, y el
+          aviso no tenia forma de quitarse. La marca igual queda archivada
+          para «Marcas pendientes de revisión» (ver discardQueuedMark). */}
       <section className="w-full rounded-3xl bg-white p-5 shadow-xl shadow-blue-900/5 ring-1 ring-blue-100 sm:p-7">
         {renderBody()}
       </section>

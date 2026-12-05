@@ -1,4 +1,4 @@
-import { diffMinutes } from '@/modules/attendance/lib/time'
+import { diffMinutes, toMinutes } from '@/modules/attendance/lib/time'
 
 /**
  * Vocabulario de mar_tipo. En minuscula: es la convencion real del resto del
@@ -171,9 +171,30 @@ export function isExitWindowOpen(
   return diffMinutes(now, expectedEnd) >= -tolerancia
 }
 
+/**
+ * A que hora se habilita la salida ("HH:MM"): la hora de salida menos la
+ * tolerancia de isExitWindowOpen.
+ */
+export function exitWindowOpensAt(
+  expectedEnd: string,
+  tolerancia: number = EXIT_WINDOW_TOLERANCE_MINUTES
+): string {
+  const minutos = Math.max(0, toMinutes(expectedEnd) - tolerancia)
+  return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`
+}
+
 /** El aviso de que su horario no contempla receso. */
 export function describeNoBreak() {
   return 'Tu horario no tiene receso asignado. Avisá al encargado si necesitás uno.'
+}
+
+export function describeNoLunch() {
+  return 'Tu horario de hoy no incluye almuerzo. Avisá al encargado si necesitás uno.'
+}
+
+/** Ya tomo el almuerzo del dia, en el bloque anterior de una jornada partida. */
+export function describeLunchTaken() {
+  return 'Ya tomaste tu almuerzo de hoy. El almuerzo es uno por día.'
 }
 
 /** Ya tomo el receso del dia, en este u otro bloque o sucursal (SGRH-120). */
@@ -218,9 +239,11 @@ export function allowedNextMarks(
     exitWindowOpen?: boolean
     /** El horario del dia contempla receso. Si no, no hay nada que marcar. */
     breakScheduled?: boolean
+    /** El horario del dia contempla almuerzo (un personalizado puede no). */
+    lunchScheduled?: boolean
   } = {}
 ): MarkType[] {
-  const { exitWindowOpen = true, breakScheduled = true } = ventanas
+  const { exitWindowOpen = true, breakScheduled = true, lunchScheduled = true } = ventanas
   if (!journey.entrada) return ['entrada']
   if (journey.salida) return []
 
@@ -229,7 +252,7 @@ export function allowedNextMarks(
 
   const next: MarkType[] = []
   if (!journey.inicioReceso && breakScheduled) next.push('inicio_receso')
-  if (!journey.inicioAlmuerzo) next.push('inicio_almuerzo')
+  if (!journey.inicioAlmuerzo && lunchScheduled) next.push('inicio_almuerzo')
   if (exitWindowOpen) next.push('salida')
 
   return next

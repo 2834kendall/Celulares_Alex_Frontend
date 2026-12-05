@@ -632,6 +632,61 @@ describe('registerKioskMark (server action)', () => {
       expect(insertedMark(client)).toBeUndefined()
     })
 
+    // Igual con el almuerzo: uno por dia aunque la jornada sea partida.
+    const CON_ALMUERZO = {
+      ...TRAMO_1,
+      prg_hora_inicio_almuerzo_custom: '10:00:00',
+      prg_hora_fin_almuerzo_custom: '10:30:00',
+    }
+
+    function mockAlmuerzoEnElPrimero(marcas: unknown[]) {
+      return clientConTurno({
+        sgrh_programacion_semanal: { data: [CON_ALMUERZO, TRAMO_2], error: null },
+        sgrh_marcas_asistencia: [
+          { data: marcas, error: null },
+          { data: null, error: null },
+        ],
+      })
+    }
+
+    it('no deja tomar un segundo almuerzo si ya almorzo en el primer tramo', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T20:00:00Z')) // 14:00 en Costa Rica
+      const client = useClient(
+        mockAlmuerzoEnElPrimero([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'inicio_almuerzo', '10:00'),
+          marca(3, 'fin_almuerzo', '10:30'),
+          marca(4, 'salida', '12:00'),
+          marca(5, 'entrada', '13:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'inicio_almuerzo' }))).toEqual({
+        ok: false,
+        error: 'Ya tomaste tu almuerzo de hoy. El almuerzo es uno por día.',
+        definitivo: true,
+      })
+      expect(insertedMark(client)).toBeUndefined()
+    })
+
+    it('si no almorzo en el primer tramo, deja almorzar en el segundo', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-14T20:00:00Z')) // 14:00 en Costa Rica
+      const client = useClient(
+        mockAlmuerzoEnElPrimero([
+          marca(1, 'entrada', '08:00'),
+          marca(2, 'salida', '12:00'),
+          marca(3, 'entrada', '13:00'),
+        ])
+      )
+
+      expect(await registerKioskMark(await validInput({ tipo: 'inicio_almuerzo' }))).toEqual({
+        ok: true,
+      })
+      expect(insertedMark(client)).toEqual(expect.objectContaining({ mar_tipo: 'inicio_almuerzo' }))
+    })
+
     it('entre tramos no deja marcar otra salida', async () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-08-14T23:00:00Z')) // 17:00 en Costa Rica

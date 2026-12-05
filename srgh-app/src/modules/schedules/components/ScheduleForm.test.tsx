@@ -102,8 +102,8 @@ describe('<ScheduleForm />', () => {
     await userEvent.click(screen.getByText('Incluye break adicional al almuerzo'))
 
     expect(screen.getByLabelText('Inicio de break: hora')).toBeInTheDocument()
-    expect(screen.getByLabelText('Inicio de break: hora')).toHaveTextContent('10')
-    expect(screen.getByLabelText('Inicio de break: minutos')).toHaveTextContent('00')
+    expect(screen.getByLabelText('Inicio de break: hora')).toHaveValue('10')
+    expect(screen.getByLabelText('Inicio de break: minutos')).toHaveValue('00')
   })
 
   it('el switch de break parte activo cuando el horario existente ya tiene uno', () => {
@@ -120,8 +120,8 @@ describe('<ScheduleForm />', () => {
       />
     )
 
-    expect(screen.getByLabelText('Inicio de break: hora')).toHaveTextContent('10')
-    expect(screen.getByLabelText('Inicio de break: minutos')).toHaveTextContent('00')
+    expect(screen.getByLabelText('Inicio de break: hora')).toHaveValue('10')
+    expect(screen.getByLabelText('Inicio de break: minutos')).toHaveValue('00')
   })
 
   describe('jornada partida (segundo bloque)', () => {
@@ -153,7 +153,7 @@ describe('<ScheduleForm />', () => {
       await userEvent.click(screen.getByText(/jornada partida/i))
 
       // Salida 17:00 por defecto: el segundo bloque sugerido arranca a las 19:00.
-      expect(screen.getByLabelText('Entrada del segundo bloque: hora')).toHaveTextContent('19')
+      expect(screen.getByLabelText('Entrada del segundo bloque: hora')).toHaveValue('19')
       expect(screen.queryByLabelText('Inicio de almuerzo: hora')).not.toBeInTheDocument()
       expect(screen.queryByText('Incluye break adicional al almuerzo')).not.toBeInTheDocument()
     })
@@ -161,8 +161,8 @@ describe('<ScheduleForm />', () => {
     it('precarga el segundo bloque de una plantilla existente', () => {
       render(<ScheduleForm schedule={partida} shiftTypes={shiftTypes} />)
 
-      expect(screen.getByLabelText('Entrada del segundo bloque: hora')).toHaveTextContent('14')
-      expect(screen.getByLabelText('Salida del segundo bloque: hora')).toHaveTextContent('18')
+      expect(screen.getByLabelText('Entrada del segundo bloque: hora')).toHaveValue('14')
+      expect(screen.getByLabelText('Salida del segundo bloque: hora')).toHaveValue('18')
       expect(screen.queryByLabelText('Inicio de almuerzo: hora')).not.toBeInTheDocument()
     })
 

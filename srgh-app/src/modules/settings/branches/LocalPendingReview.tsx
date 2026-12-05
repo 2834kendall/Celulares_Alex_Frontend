@@ -25,7 +25,9 @@ export function LocalPendingReview({ empresaId }: { empresaId: number }) {
           if (!active) return
           let unknown = 0
           const own = (mark: QueuedMark) => {
-            const parts = mark.ticketFacial.split('.')
+            // Las marcas de la epoca del PIN no traen ticket: sin el `?? ''`
+            // esto reventaba y la pagina entera mostraba un error de lectura.
+            const parts = (mark.ticketFacial ?? '').split('.')
             if (parts.length !== 4) {
               unknown++
               return false

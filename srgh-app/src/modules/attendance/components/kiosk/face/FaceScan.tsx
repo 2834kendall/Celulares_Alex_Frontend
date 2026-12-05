@@ -117,10 +117,15 @@ export interface FaceScanProps {
    */
   onEmbedding: (payload: EncryptedVector, metrics?: FaceScanMetrics) => Promise<void>
   /**
-   * Camara denegada/ausente, modelos que no cargan o llave sin configurar:
-   * el padre debe caer al flujo alterno (PIN). Nunca se llama mas de una vez.
+   * El escaneo termino sin rostro. Nunca se llama mas de una vez.
+   * - `camara`: camara denegada/ausente, modelos que no cargan o llave sin
+   *   configurar. El kiosco no puede reconocer a nadie.
+   * - `captura`: la camara anda, pero no se logro una captura valida a tiempo
+   *   (luz, lentes, movimiento) o fallo el analisis de un frame. Reintentable.
+   * Antes los dos casos se mostraban como «La cámara no está disponible», y
+   * quien no lograba completar el escaneo creia que la camara estaba rota.
    */
-  onUnavailable: (reason: string) => void
+  onUnavailable: (reason: string, kind: FaceScanFailureKind) => void
   /**
    * El clasificador determino que lo que ve no es una persona real sino una
    * reproduccion — foto impresa, pantalla de telefono o monitor. Es un rechazo
@@ -129,6 +134,8 @@ export interface FaceScanProps {
    */
   onSpoof?: () => void
 }
+
+export type FaceScanFailureKind = 'camara' | 'captura'
 
 /** Color del ovalo y del anillo por tono. Siempre va junto al texto. */
 const TONE_STROKE: Record<ScanTone, string> = {
@@ -272,12 +279,12 @@ export function FaceScan({
       streamRef.current = null
     }
 
-    function fail(reason: string) {
+    function fail(reason: string, kind: FaceScanFailureKind = 'captura') {
       if (unavailableRef.current || cancelled) return
       unavailableRef.current = true
       doneRef.current = true
       stopCamera()
-      onUnavailable(reason)
+      onUnavailable(reason, kind)
     }
 
     function rejectSpoof() {
@@ -286,18 +293,18 @@ export function FaceScan({
       doneRef.current = true
       stopCamera()
       if (onSpoof) onSpoof()
-      else onUnavailable('No se detectó una persona real frente a la cámara.')
+      else onUnavailable('No se detectó una persona real frente a la cámara.', 'captura')
     }
 
     async function start() {
       const key = process.env.NEXT_PUBLIC_FACE_VECTOR_KEY
       if (!key) {
-        fail('El reconocimiento facial no está configurado en este kiosco.')
+        fail('El reconocimiento facial no está configurado en este kiosco.', 'camara')
         return
       }
 
       if (!navigator.mediaDevices?.getUserMedia) {
-        fail('Este dispositivo no tiene cámara disponible.')
+        fail('Este dispositivo no tiene cámara disponible.', 'camara')
         return
       }
 
@@ -327,7 +334,7 @@ export function FaceScan({
       try {
         stream = await cameraPromise
       } catch {
-        fail('No se pudo acceder a la cámara.')
+        fail('No se pudo acceder a la cámara.', 'camara')
         return
       }
 
@@ -366,7 +373,7 @@ export function FaceScan({
           stopCamera()
           return
         }
-        fail('No se pudieron cargar los modelos de reconocimiento.')
+        fail('No se pudieron cargar los modelos de reconocimiento.', 'camara')
         return
       }
 
