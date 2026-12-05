@@ -525,6 +525,18 @@ function MobileMarkDetails({
     slots.filter(({ mark }) => mark !== null).length +
     Number(Boolean(secondBlock?.entrada)) +
     Number(Boolean(secondBlock?.salida))
+  // Solo cuentan las marcas que el horario del dia pide: sin almuerzo ni
+  // receso son 2, no 6. Receso y almuerzo van de a pares: si se marco el
+  // inicio de uno que no tocaba, su fin tambien se espera (nunca "3 de 3"
+  // con el almuerzo abierto, ni "4 de 2").
+  const pairs = [
+    { scheduled: row.hasBreak, marked: Boolean(row.inicioReceso || row.finReceso) },
+    { scheduled: row.hasLunch, marked: Boolean(row.inicioAlmuerzo || row.finAlmuerzo) },
+  ]
+  const expected =
+    2 +
+    pairs.filter((p) => p.scheduled || p.marked).length * 2 +
+    (secondBlock ? BLOCK_MARKS.length : 0)
 
   return (
     <div className="space-y-2 border-t border-slate-100 px-2 py-2.5">
@@ -568,7 +580,7 @@ function MobileMarkDetails({
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] font-medium tabular-nums text-slate-500">
-          {marked} de {MARK_SLOTS.length + (secondBlock ? BLOCK_MARKS.length : 0)} marcas
+          {marked} de {expected} marcas
         </span>
         <MarkDetails row={row} canWrite={canWrite} onEditMark={onEditMark} />
       </div>

@@ -13,6 +13,8 @@ vi.mock('next/navigation', () => ({
 function makeRow(overrides: Partial<DailyAttendanceRow> = {}): DailyAttendanceRow {
   return {
     status: { kind: 'en_jornada', tardiness: null, needsAttention: false },
+    hasBreak: true,
+    hasLunch: true,
     employmentHistoryId: 1,
     employeeId: 10,
     fullName: 'Ana Perez',
@@ -304,12 +306,10 @@ describe('<DailyAttendanceTable />', () => {
       expect(modal.getByRole('heading', { name: 'Agregar marca' })).toBeInTheDocument()
       expect(modal.getByText('Ana Perez — Entrada')).toBeInTheDocument()
       expect(modal.getByRole('combobox', { name: 'Fecha del evento' })).toHaveValue('25/07/2026')
-      expect(modal.getByRole('button', { name: 'Hora real del evento: hora' })).toHaveTextContent(
-        '18'
+      expect(modal.getByRole('combobox', { name: 'Hora real del evento: hora' })).toHaveValue('18')
+      expect(modal.getByRole('combobox', { name: 'Hora real del evento: minutos' })).toHaveValue(
+        '00'
       )
-      expect(
-        modal.getByRole('button', { name: 'Hora real del evento: minutos' })
-      ).toHaveTextContent('00')
     }
   )
 
