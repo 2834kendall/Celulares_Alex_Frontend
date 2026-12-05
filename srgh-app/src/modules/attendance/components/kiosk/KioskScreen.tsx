@@ -32,6 +32,7 @@ import { useOfflineSync } from '@/modules/attendance/components/kiosk/useOffline
 import {
   FaceScan,
   preloadFaceScan,
+  type FaceScanFailureKind,
   type FaceScanMetrics,
 } from '@/modules/attendance/components/kiosk/face/FaceScan'
 import { FORMATO_HORA_DEFAULT, formatHora, type FormatoHora } from '@/lib/time/formatoHora'
@@ -299,11 +300,14 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     [fetchOptions]
   )
 
-  const handleFaceUnavailable = useCallback((reason: string) => {
-    setFailure({
-      titulo: 'La cámara no está disponible',
-      detalle: `${reason} ${AVISA_AL_ENCARGADO}`,
-    })
+  const handleFaceUnavailable = useCallback((reason: string, kind: FaceScanFailureKind) => {
+    setFailure(
+      kind === 'camara'
+        ? { titulo: 'La cámara no está disponible', detalle: `${reason} ${AVISA_AL_ENCARGADO}` }
+        : // La camara anda: el escaneo no llego a una captura valida a
+          // tiempo. El motivo ya dice que hacer (luz, lentes, quedarse quieto).
+          { titulo: 'No pudimos escanear tu rostro', detalle: reason }
+    )
   }, [])
 
   // Superficie plana en vez de rostro: se rechaza en el cliente, sin gastar

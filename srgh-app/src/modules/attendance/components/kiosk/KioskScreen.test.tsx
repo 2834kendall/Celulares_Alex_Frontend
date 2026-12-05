@@ -431,11 +431,27 @@ describe('<KioskScreen />', () => {
       render(<KioskScreen employees={employees} />)
 
       act(() => {
-        faceScanProps!.onUnavailable('No se pudo acceder a la cámara.')
+        faceScanProps!.onUnavailable('No se pudo acceder a la cámara.', 'camara')
       })
 
       expect(screen.getByText('La cámara no está disponible')).toBeInTheDocument()
       expect(screen.getByText(/No se pudo acceder a la cámara\./)).toBeInTheDocument()
+    })
+
+    it('escaneo sin completar: no culpa a la camara y dice que ajustar', () => {
+      render(<KioskScreen employees={employees} />)
+
+      act(() => {
+        faceScanProps!.onUnavailable(
+          'No pudimos completar la captura. Si usás lentes de sol, quitátelos e intentá de nuevo.',
+          'captura'
+        )
+      })
+
+      expect(screen.getByText('No pudimos escanear tu rostro')).toBeInTheDocument()
+      expect(screen.getByText(/quitátelos e intentá de nuevo/)).toBeInTheDocument()
+      expect(screen.queryByText('La cámara no está disponible')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeInTheDocument()
     })
 
     it('error del servidor al verificar: pide avisar al encargado', async () => {

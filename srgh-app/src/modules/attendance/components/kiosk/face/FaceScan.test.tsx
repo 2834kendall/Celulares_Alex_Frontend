@@ -146,7 +146,10 @@ describe('FaceScan continuity', () => {
     const onEmbedding = vi.fn()
     render(<FaceScan onEmbedding={onEmbedding} onUnavailable={onUnavailable} />)
     await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
-    expect(onUnavailable).toHaveBeenCalledWith('Este dispositivo no tiene cámara disponible.')
+    expect(onUnavailable).toHaveBeenCalledWith(
+      'Este dispositivo no tiene cámara disponible.',
+      'camara'
+    )
     expect(mocks.detect).not.toHaveBeenCalled()
     expect(onEmbedding).not.toHaveBeenCalled()
   })
@@ -159,7 +162,7 @@ describe('FaceScan continuity', () => {
     const onEmbedding = vi.fn()
     render(<FaceScan onEmbedding={onEmbedding} onUnavailable={onUnavailable} />)
     await waitFor(() =>
-      expect(onUnavailable).toHaveBeenCalledWith('No se pudo acceder a la cámara.')
+      expect(onUnavailable).toHaveBeenCalledWith('No se pudo acceder a la cámara.', 'camara')
     )
     expect(onEmbedding).not.toHaveBeenCalled()
     expect(mocks.detect).not.toHaveBeenCalled()
@@ -183,7 +186,10 @@ describe('FaceScan continuity', () => {
     const { onUnavailable, onEmbedding } = await mount()
     for (let i = 0; i < 24; i++) await frame()
     await waitFor(() =>
-      expect(onUnavailable).toHaveBeenCalledWith('No se pudo procesar el rostro capturado.')
+      expect(onUnavailable).toHaveBeenCalledWith(
+        'No se pudo procesar el rostro capturado.',
+        'captura'
+      )
     )
     expect(onEmbedding).not.toHaveBeenCalled()
     expect(mocks.stop).toHaveBeenCalled()
@@ -317,7 +323,8 @@ describe('FaceScan continuity', () => {
     const { onUnavailable } = await mount()
     for (let i = 0; i < 90; i++) await frame()
     expect(onUnavailable).toHaveBeenCalledWith(
-      'No pudimos completar la captura. Acercate un poco más a la cámara e intentá de nuevo.'
+      'No pudimos completar la captura. Acercate un poco más a la cámara e intentá de nuevo.',
+      'captura'
     )
   })
   it('shows the loading skeleton until the camera answers, then the live guidance', async () => {
@@ -359,7 +366,8 @@ describe('FaceScan continuity', () => {
     expect(getByText('De frente, sin nada en la cara')).toBeInTheDocument()
     for (let i = 0; i < 85; i++) await frame()
     expect(onUnavailable).toHaveBeenCalledWith(
-      expect.stringContaining('Si usás lentes de sol, quitátelos e intentá de nuevo.')
+      expect.stringContaining('Si usás lentes de sol, quitátelos e intentá de nuevo.'),
+      'captura'
     )
   })
 
@@ -406,7 +414,8 @@ describe('FaceScan continuity', () => {
     for (let i = 0; i < 30; i++) await frame()
     await waitFor(() =>
       expect(onUnavailable).toHaveBeenCalledWith(
-        'Las tomas salieron distintas entre sí. Quedate quieto, de frente, e intentá de nuevo.'
+        'Las tomas salieron distintas entre sí. Quedate quieto, de frente, e intentá de nuevo.',
+        'captura'
       )
     )
     expect(onEmbedding).not.toHaveBeenCalled()
