@@ -16,6 +16,17 @@
   --page-bg: #fcfcfa;
 }
 
+/*
+ * Edge pinta su propio ojo de "mostrar contraseña" dentro de cada
+ * <input type="password">. Todos los campos de contraseña de la app ya traen
+ * su ojo (LoginForm, SetPasswordForm, KiosksPanel), asi que con el del
+ * navegador se veian dos. Regla sola: en una lista de selectores, uno que el
+ * navegador no conozca invalida la regla entera.
+ */
+input::-ms-reveal {
+  display: none;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
