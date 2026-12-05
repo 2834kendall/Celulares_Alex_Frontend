@@ -530,6 +530,76 @@ describe('getDailyAttendance (server action)', () => {
     expect(row.lunchExcessMinutes).toBe(5)
   })
 
+  // Para contar las marcas que el horario del dia de verdad espera.
+  function soloTurno(turno: Record<string, unknown>) {
+    return createSupabaseClientMock(
+      mocks({
+        turnos: { data: [assignment(turno)], error: null },
+        plantilla: { data: [{ lab_id: 1 }], error: null },
+        detalle: { data: [ANA_HISTORIAL], error: null },
+        marcas: { data: [], error: null },
+      })
+    )
+  }
+
+  it('una plantilla con almuerzo y sin receso: hasLunch sin hasBreak', async () => {
+    useClient(
+      soloTurno({
+        sgrh_cat_horarios: {
+          hor_hora_entrada: '08:00:00',
+          hor_hora_inicio_almuerzo: '12:00:00',
+          hor_hora_fin_almuerzo: '13:00:00',
+          hor_hora_inicio_break: null,
+        },
+      })
+    )
+
+    const result = await getDailyAttendance(DATE)
+
+    expect(result.ok && result.data[0]).toMatchObject({ hasBreak: false, hasLunch: true })
+  })
+
+  it('una plantilla de jornada partida no espera marcas de almuerzo: es el hueco entre bloques', async () => {
+    useClient(
+      soloTurno({
+        sgrh_cat_horarios: {
+          hor_hora_entrada: '07:00:00',
+          hor_hora_salida: '11:00:00',
+          hor_hora_entrada_2: '16:00:00',
+          hor_hora_salida_2: '20:00:00',
+          hor_hora_inicio_almuerzo: '11:00:00',
+          hor_hora_fin_almuerzo: '16:00:00',
+          hor_hora_inicio_break: null,
+        },
+      })
+    )
+
+    const result = await getDailyAttendance(DATE)
+
+    expect(result.ok && result.data[0]).toMatchObject({ hasBreak: false, hasLunch: false })
+  })
+
+  it('un personalizado sin almuerzo no hereda el almuerzo ni el receso de la plantilla', async () => {
+    useClient(
+      soloTurno({
+        prg_hora_entrada_custom: '08:00:00',
+        prg_hora_salida_custom: '17:00:00',
+        prg_hora_inicio_almuerzo_custom: null,
+        prg_hora_inicio_break_custom: null,
+        sgrh_cat_horarios: {
+          hor_hora_entrada: '08:00:00',
+          hor_hora_inicio_almuerzo: '12:00:00',
+          hor_hora_fin_almuerzo: '13:00:00',
+          hor_hora_inicio_break: '10:00:00',
+        },
+      })
+    )
+
+    const result = await getDailyAttendance(DATE)
+
+    expect(result.ok && result.data[0]).toMatchObject({ hasBreak: false, hasLunch: false })
+  })
+
   it('reporta la sucursal DEL DIA, no la del contrato', async () => {
     // Ana tiene contrato en la 100 y ese dia la trasladaron a la 200, que es
     // una de las que ve este gerente. De ahi sale el sucursalId con el que el

@@ -167,6 +167,12 @@ export interface DailyAttendanceRow {
   finAlmuerzo: DailyMarkInfo | null
   salida: DailyMarkInfo | null
   /**
+   * El horario del dia contempla receso / almuerzo (en alguno de sus tramos).
+   * Un dia personalizado puede no traer ninguno; sin programacion, false.
+   */
+  hasBreak: boolean
+  hasLunch: boolean
+  /**
    * Un dia de varios bloques (SGRH-110: jornada partida, o un tramo por
    * sucursal) trae una entrada y una salida por bloque. `entrada` es la del
    * primero y `salida` la del ultimo; aca van todos, en orden. Vacio en un dia
@@ -612,6 +618,18 @@ export async function getDailyAttendance(dateISO: string): Promise<GetDailyAtten
       inicioAlmuerzo,
       finAlmuerzo,
       salida: markInfo(journey.salida, null),
+      hasBreak: dayAssignments.some(
+        (a) => !a.isDayOff && !a.isHoliday && a.expectedBreakStart !== null
+      ),
+      // En una plantilla de jornada partida el almuerzo es el hueco entre
+      // bloques: no se esperan marcas de almuerzo (ver bloquesDelDia).
+      hasLunch: dayAssignments.some(
+        (a) =>
+          !a.isDayOff &&
+          !a.isHoliday &&
+          a.expectedLunchStart !== null &&
+          !a.expectedSecondBlockStart
+      ),
       isSecondBlockJustified: segundoBloqueJustificado.has(h.lab_id),
       scheduledBlocks: scheduledBlocks.map((block, index) => {
         const marks = hasSplitSchedule ? blockJourneys[index] : index === 0 ? journey : null

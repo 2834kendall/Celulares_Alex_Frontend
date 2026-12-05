@@ -18,6 +18,8 @@ vi.mock('next/navigation', () => ({
 function makeRow(overrides: Partial<DailyAttendanceRow> = {}): DailyAttendanceRow {
   return {
     status: { kind: 'en_jornada', tardiness: null, needsAttention: false },
+    hasBreak: true,
+    hasLunch: true,
     employmentHistoryId: 1,
     employeeId: 10,
     fullName: 'Ana Pérez',
@@ -173,5 +175,65 @@ describe('DailyPersonRow in the mobile diary', () => {
     await userEvent.click(row.getByRole('button', { name: 'Detalle de Ana Pérez' }))
     expect(row.getByText('Entrada')).toBeInTheDocument()
     expect(row.getAllByRole('button')).toHaveLength(1)
+  })
+})
+describe('marks counter', () => {
+  const entrada = { id: 1, time: '08:00', diffMinutes: 0 }
+  const salida = { id: 2, time: '17:00', diffMinutes: null }
+
+  async function counterText(over: Partial<DailyAttendanceRow>) {
+    const row = renderMobile(makeRow({ entrada, salida, ...over }))
+    await userEvent.click(row.getByRole('button', { name: 'Detalle de Ana Pérez' }))
+    return row.getByText(/de \d+ marcas/).textContent
+  }
+
+  it('a day without lunch or break only expects entry and exit', async () => {
+    expect(await counterText({ hasBreak: false, hasLunch: false })).toBe('2 de 2 marcas')
+  })
+
+  it('a day with lunch and no break expects four', async () => {
+    expect(await counterText({ hasBreak: false, hasLunch: true })).toBe('2 de 4 marcas')
+  })
+
+  it('a full schedule still expects six', async () => {
+    expect(await counterText({})).toBe('2 de 6 marcas')
+  })
+
+  it('a lunch marked on a day without lunch also counts, never "4 de 2"', async () => {
+    expect(
+      await counterText({
+        hasBreak: false,
+        hasLunch: false,
+        inicioAlmuerzo: { id: 3, time: '12:00', diffMinutes: null },
+        finAlmuerzo: { id: 4, time: '13:00', diffMinutes: 0 },
+      })
+    ).toBe('4 de 4 marcas')
+  })
+
+  it('a split-shift template counts only the four block marks', async () => {
+    expect(
+      await counterText({
+        hasBreak: false,
+        hasLunch: false,
+        scheduledBlocks: [
+          morning,
+          {
+            ...evening,
+            entrada: { id: 5, time: '18:00', diffMinutes: 0 },
+            salida: { id: 6, time: '23:00', diffMinutes: null },
+          },
+        ],
+      })
+    ).toBe('4 de 4 marcas')
+  })
+
+  it('an open lunch on a day without lunch still expects its end: "3 de 4", not "3 de 3"', async () => {
+    expect(
+      await counterText({
+        hasBreak: false,
+        hasLunch: false,
+        inicioAlmuerzo: { id: 3, time: '12:30', diffMinutes: null },
+      })
+    ).toBe('3 de 4 marcas')
   })
 })

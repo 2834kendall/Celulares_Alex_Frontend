@@ -13,6 +13,8 @@ vi.mock('next/navigation', () => ({
 function makeRow(overrides: Partial<DailyAttendanceRow> = {}): DailyAttendanceRow {
   return {
     status: { kind: 'en_jornada', tardiness: null, needsAttention: false },
+    hasBreak: true,
+    hasLunch: true,
     employmentHistoryId: 1,
     employeeId: 10,
     fullName: 'Ana Perez',
