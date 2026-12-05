@@ -85,7 +85,7 @@ interface SelectMenuProps {
  *   al borde derecho, como el selector de sucursal del header, recortaba
  *   las opciones largas contra el borde de la ventana).
  */
-function placeList(list: HTMLElement | null, trigger: HTMLElement | null) {
+export function placeList(list: HTMLElement | null, trigger: HTMLElement | null) {
   if (!list || !trigger) return
 
   const margen = 8

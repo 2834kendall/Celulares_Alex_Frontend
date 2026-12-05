@@ -112,10 +112,8 @@ describe('DailyPersonRow in the mobile diary', () => {
     )
     const dialog = within(screen.getByRole('dialog', { name: 'Agregar marca' }))
     expect(dialog.getByText('Ana Pérez — Entrada')).toBeInTheDocument()
-    expect(dialog.getByRole('button', { name: 'Hora real del evento: hora' })).toHaveTextContent(
-      '8'
-    )
-    expect(dialog.getByRole('button', { name: 'Hora real del evento: minutos' })).toHaveTextContent(
+    expect(dialog.getByRole('combobox', { name: 'Hora real del evento: hora' })).toHaveValue('8')
+    expect(dialog.getByRole('combobox', { name: 'Hora real del evento: minutos' })).toHaveValue(
       '02'
     )
   })
@@ -136,9 +134,7 @@ describe('DailyPersonRow in the mobile diary', () => {
     await userEvent.click(row.getByRole('button', { name: 'Agregar salida' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Agregar marca' }))
     expect(dialog.getByText('Ana Pérez — Salida')).toBeInTheDocument()
-    expect(dialog.getByRole('button', { name: 'Hora real del evento: hora' })).toHaveTextContent(
-      '11'
-    )
+    expect(dialog.getByRole('combobox', { name: 'Hora real del evento: hora' })).toHaveValue('11')
     expect(
       dialog.getByRole('button', { name: 'Hora real del evento: a. m. o p. m.' })
     ).toHaveTextContent(/p\.\s*m\./)
