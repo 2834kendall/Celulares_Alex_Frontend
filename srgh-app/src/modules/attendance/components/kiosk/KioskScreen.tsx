@@ -172,6 +172,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
   // el servidor valida la secuencia.
   const [allowed, setAllowed] = useState<MarkType[] | null>(null)
   const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [exitOpensAt, setExitOpensAt] = useState<string | null>(null)
   const [loadingOptions, setLoadingOptions] = useState(false)
   // Numero de la ultima consulta: si la persona cambia antes de que vuelva la
   // respuesta anterior, esa respuesta vieja se descarta.
@@ -207,6 +208,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     setSuccessLabel(null)
     setSubmittingTipo(null)
     setAllowed(null)
+    setExitOpensAt(null)
     setOptionsError(null)
     setLoadingOptions(false)
   }, [])
@@ -222,6 +224,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
 
       if (result.ok) {
         setAllowed(result.allowed)
+        setExitOpensAt(result.exitOpensAt ?? null)
       } else {
         setAllowed([])
         setOptionsError(result.error)
@@ -441,6 +444,14 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
             </p>
           ) : optionsError ? (
             <p className="max-w-sm text-base font-medium text-amber-800">{optionsError}</p>
+          ) : visibleMarks.length === 0 && exitOpensAt ? (
+            // Sigue trabajando: ya no le queda receso ni almuerzo y todavia
+            // no es la hora de salir.
+            <p className="max-w-sm text-lg font-medium text-slate-600">
+              Por ahora no tenés nada que marcar. Tu salida se habilita a las{' '}
+              {/* En 12h la hora ya termina en punto ("8:45 p. m."): sin otro. */}
+              {formatHora(exitOpensAt, formatoHora)?.replace(/\.?$/, '.')}
+            </p>
           ) : visibleMarks.length === 0 ? (
             <p className="text-lg font-medium text-slate-600">Ya registraste tu salida de hoy.</p>
           ) : (

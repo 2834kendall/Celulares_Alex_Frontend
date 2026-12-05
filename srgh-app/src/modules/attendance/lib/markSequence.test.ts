@@ -3,6 +3,7 @@ import {
   allowedNextMarks,
   isExitWindowOpen,
   describeSequenceRejection,
+  exitWindowOpensAt,
   groupIntoDayJourney,
   type RawMark,
 } from './marks'
@@ -97,6 +98,12 @@ describe('describeSequenceRejection', () => {
     expect(describeSequenceRejection('entrada', [])).toBe('Ya registraste tu salida de hoy.')
   })
 
+  it('exitWindowOpensAt: la salida se habilita quince minutos antes', () => {
+    expect(exitWindowOpensAt('21:00')).toBe('20:45')
+    expect(exitWindowOpensAt('17:10')).toBe('16:55')
+    expect(exitWindowOpensAt('00:05')).toBe('00:00')
+  })
+
   describe('el almuerzo no tiene hora', () => {
     it('se ofrece empezarlo en cualquier momento de la jornada', () => {
       // SGRH-95: cada quien almuerza cuando quiere; lo que se mide es cuanto
@@ -152,6 +159,25 @@ describe('describeSequenceRejection', () => {
       ])
 
       expect(allowedNextMarks(jornada, { breakScheduled: false })).toEqual(['fin_receso'])
+    })
+  })
+
+  describe('horarios sin almuerzo', () => {
+    it('no ofrecen marcar almuerzo', () => {
+      const jornada = groupIntoDayJourney([mark(1, 'entrada', '08:00')])
+
+      expect(allowedNextMarks(jornada, { breakScheduled: false, lunchScheduled: false })).toEqual([
+        'salida',
+      ])
+    })
+
+    it('un almuerzo ya abierto se puede cerrar igual', () => {
+      const jornada = groupIntoDayJourney([
+        mark(1, 'entrada', '08:00'),
+        mark(2, 'inicio_almuerzo', '12:00'),
+      ])
+
+      expect(allowedNextMarks(jornada, { lunchScheduled: false })).toEqual(['fin_almuerzo'])
     })
   })
 })

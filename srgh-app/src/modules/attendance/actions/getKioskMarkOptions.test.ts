@@ -229,11 +229,15 @@ describe('getKioskMarkOptions (server action)', () => {
       vi.useRealTimers()
     })
 
-    function aLas(utc: string, marcas: [number, string, string][]) {
+    function aLas(
+      utc: string,
+      marcas: [number, string, string][],
+      tramos: unknown[] = [TRAMO_1, TRAMO_2]
+    ) {
       vi.useFakeTimers()
       vi.setSystemTime(new Date(`2026-08-14T${utc}:00Z`))
       const client = createSupabaseClientMock({
-        sgrh_programacion_semanal: { data: [TRAMO_1, TRAMO_2], error: null },
+        sgrh_programacion_semanal: { data: tramos, error: null },
         sgrh_marcas_asistencia: { data: marcas.map((m) => marca(...m)), error: null },
       })
       mockCreateClient.mockResolvedValue(
@@ -274,7 +278,117 @@ describe('getKioskMarkOptions (server action)', () => {
         [4, 'salida', '17:00:00'],
       ]) // 17:30 en Costa Rica
 
+      // Dia cerrado: sin hora de salida pendiente.
       expect(await getKioskMarkOptions(10)).toEqual({ ok: true, allowed: [] })
+    })
+
+    // El almuerzo es uno por dia: la jornada del segundo tramo empieza vacia,
+    // pero el almuerzo del primero ya cuenta.
+    const CON_ALMUERZO = {
+      ...TRAMO_1,
+      prg_hora_inicio_almuerzo_custom: '10:00:00',
+      prg_hora_fin_almuerzo_custom: '10:30:00',
+    }
+
+    it('no vuelve a ofrecer el almuerzo en el segundo tramo si ya almorzo', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'inicio_almuerzo', '10:00:00'],
+          [3, 'fin_almuerzo', '10:30:00'],
+          [4, 'salida', '12:00:00'],
+          [5, 'entrada', '13:00:00'],
+        ],
+        [CON_ALMUERZO, TRAMO_2]
+      ) // 14:00 en Costa Rica
+
+      const opciones = await getKioskMarkOptions(10)
+      expect(opciones.ok && opciones.allowed).not.toContain('inicio_almuerzo')
+    })
+
+    it('un almuerzo abierto que quedo en el primer tramo no habilita otro', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'inicio_almuerzo', '10:00:00'],
+          [3, 'salida', '12:00:00'],
+          [4, 'entrada', '13:00:00'],
+        ],
+        [CON_ALMUERZO, TRAMO_2]
+      ) // 14:00 en Costa Rica
+
+      const opciones = await getKioskMarkOptions(10)
+      expect(opciones.ok && opciones.allowed).not.toContain('inicio_almuerzo')
+    })
+
+    it('un dia de un solo tramo con el almuerzo ya hecho no ofrece otro', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'inicio_almuerzo', '10:00:00'],
+          [3, 'fin_almuerzo', '10:30:00'],
+        ],
+        [{ ...CON_ALMUERZO, prg_hora_salida_custom: '17:00:00' }]
+      ) // 14:00 en Costa Rica
+
+      const opciones = await getKioskMarkOptions(10)
+      expect(opciones.ok && opciones.allowed).not.toContain('inicio_almuerzo')
+      expect(opciones.ok && opciones.allowed).not.toContain('fin_almuerzo')
+    })
+
+    it('con el almuerzo abierto en el mismo tramo ofrece cerrarlo', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'salida', '12:00:00'],
+          [3, 'entrada', '13:00:00'],
+          [4, 'inicio_almuerzo', '13:45:00'],
+        ],
+        [CON_ALMUERZO, TRAMO_2]
+      ) // 14:00 en Costa Rica
+
+      expect(await getKioskMarkOptions(10)).toEqual({ ok: true, allowed: ['fin_almuerzo'] })
+    })
+
+    it('sin nada que marcar en el segundo tramo, avisa a que hora se habilita la salida', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'inicio_receso', '09:00:00'],
+          [3, 'fin_receso', '09:10:00'],
+          [4, 'inicio_almuerzo', '10:00:00'],
+          [5, 'fin_almuerzo', '10:30:00'],
+          [6, 'salida', '12:00:00'],
+          [7, 'entrada', '13:00:00'],
+        ],
+        [CON_ALMUERZO, TRAMO_2]
+      ) // 14:00 en Costa Rica; el segundo tramo sale a las 17:00
+
+      expect(await getKioskMarkOptions(10)).toEqual({
+        ok: true,
+        allowed: [],
+        exitOpensAt: '16:45',
+      })
+    })
+
+    it('si no almorzo en el primer tramo, lo ofrece en el segundo', async () => {
+      aLas(
+        '20:00',
+        [
+          [1, 'entrada', '08:00:00'],
+          [2, 'salida', '12:00:00'],
+          [3, 'entrada', '13:00:00'],
+        ],
+        [CON_ALMUERZO, TRAMO_2]
+      ) // 14:00 en Costa Rica
+
+      const opciones = await getKioskMarkOptions(10)
+      expect(opciones.ok && opciones.allowed).toContain('inicio_almuerzo')
     })
   })
 })

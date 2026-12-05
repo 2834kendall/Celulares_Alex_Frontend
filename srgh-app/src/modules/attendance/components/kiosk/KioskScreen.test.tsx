@@ -183,6 +183,14 @@ describe('<KioskScreen />', () => {
       expect(screen.queryByRole('button', { name: 'Entrada' })).not.toBeInTheDocument()
     })
 
+    it('a quien sigue trabajando sin nada que marcar le dice cuando sale, no que ya salio', async () => {
+      mockGetKioskMarkOptions.mockResolvedValue({ ok: true, allowed: [], exitOpensAt: '20:45' })
+      await renderRecognized()
+
+      expect(await screen.findByText(/Tu salida se habilita a las/)).toBeInTheDocument()
+      expect(screen.queryByText('Ya registraste tu salida de hoy.')).not.toBeInTheDocument()
+    })
+
     it('muestra el motivo si el servidor no deja marcar, sin botones', async () => {
       mockGetKioskMarkOptions.mockResolvedValue({
         ok: false,

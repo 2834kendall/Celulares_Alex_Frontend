@@ -19,6 +19,7 @@ import {
   bloquesDelDia,
   breakAvailable,
   findApprovedAbsence,
+  lunchAvailable,
   loadDayJourney,
   resolveKioskSucursalIds,
   salidaDelBloqueActual,
@@ -27,7 +28,9 @@ import {
   allowedNextMarks,
   describeBreakTaken,
   describeExitWindow,
+  describeLunchTaken,
   describeNoBreak,
+  describeNoLunch,
   describeSequenceRejection,
   isExitWindowOpen,
 } from '@/modules/attendance/lib/marks'
@@ -280,9 +283,19 @@ export async function registerKioskMark(input: KioskMarkInput): Promise<Register
     return { ok: false, error: describeBreakTaken(), definitivo: true }
   }
 
+  // Igual con el almuerzo: un horario personalizado guardado sin almuerzo no
+  // lo ofrece, y la accion tampoco lo acepta si llega directo.
+  if (tipo === 'inicio_almuerzo' && !delDia.tieneAlmuerzo) {
+    return { ok: false, error: describeNoLunch(), definitivo: true }
+  }
+  if (tipo === 'inicio_almuerzo' && jornada.almuerzoTomado) {
+    return { ok: false, error: describeLunchTaken(), definitivo: true }
+  }
+
   const permitidas = allowedNextMarks(jornada.journey, {
     exitWindowOpen: salidaAbierta,
     breakScheduled: breakAvailable(delDia.tieneReceso, jornada.recesoTomado),
+    lunchScheduled: lunchAvailable(delDia.tieneAlmuerzo, jornada.almuerzoTomado),
   })
 
   if (!permitidas.includes(tipo)) {
