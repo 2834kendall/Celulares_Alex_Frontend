@@ -233,13 +233,10 @@ function getOrt(): Promise<OrtModule> {
         // de origen cruzado (COOP/COEP), cabeceras que este kiosco no sirve.
         // Con un modelo de 1.7 MB la inferencia toma ~10-25 ms igual.
         ort.env.wasm.numThreads = 1
-        // SGRH-130: the 15 MB runtime comes from the model cache, so it is
-        // downloaded once per version. The .mjs loader still comes from
-        // wasmPaths. Without the cache, onnxruntime fetches it as before.
-        if (MODEL_CACHE_ENABLED) {
-          const binary = await loadModelBytes(WASM_BINARY_URL).catch(() => null)
-          if (binary) ort.env.wasm.wasmBinary = binary
-        }
+        // SGRH-130: the 15 MB runtime loads from its URL, never as bytes, so
+        // Chrome keeps its compiled code between visits (see visionFileset.ts).
+        // A copy stored by an earlier build of this change is dropped.
+        if (MODEL_CACHE_ENABLED) void evictModel(WASM_BINARY_URL)
         return ort
       })
       .catch((err) => {
@@ -262,8 +259,7 @@ function getSession(): Promise<Session> {
             : await ort.InferenceSession.create(MODEL_URL)
         } catch (err) {
           // Stored bytes the runtime refused must not fail every later visit.
-          if (MODEL_CACHE_ENABLED)
-            await Promise.all([evictModel(MODEL_URL), evictModel(WASM_BINARY_URL)])
+          if (MODEL_CACHE_ENABLED) await evictModel(MODEL_URL)
           throw err
         }
         // Ver warmUp.ts: la primera corrida prepara el motor y trababa el

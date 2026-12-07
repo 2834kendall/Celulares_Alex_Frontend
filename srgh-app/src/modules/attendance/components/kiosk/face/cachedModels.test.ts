@@ -150,7 +150,7 @@ describe('face-api weights', () => {
 })
 
 describe('onnxruntime', () => {
-  it('gets its runtime and model as cached bytes', async () => {
+  it('gets its model as cached bytes and its runtime by URL', async () => {
     fakeCaches()
     serve({
       [`${BASE}/ort/ort-wasm-simd-threaded.wasm`]: () => new Response(new Uint8Array([9])),
@@ -161,7 +161,8 @@ describe('onnxruntime', () => {
     await preloadAntispoofModel()
 
     expect(mocks.env.wasm.wasmPaths).toBe(`${BASE}/ort/`)
-    expect(Array.from(mocks.env.wasm.wasmBinary as Uint8Array)).toEqual([9])
+    // Fed as bytes, Chrome would compile the runtime again on every visit.
+    expect(mocks.env.wasm.wasmBinary).toBeUndefined()
     expect(Array.from(mocks.createSession.mock.calls[0][0] as Uint8Array)).toEqual([7, 7])
   })
 

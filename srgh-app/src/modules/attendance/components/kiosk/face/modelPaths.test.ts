@@ -71,18 +71,19 @@ describe('ruta base de los modelos faciales', () => {
     const { getFaceLandmarker } = await import('./faceLandmarker')
     await getFaceLandmarker()
     expect(resolveFiles).toHaveBeenCalledWith(`/models/v/${HASH}/mediapipe-wasm`)
-    // SGRH-130: runtime y modelo pasan por modelCache, siempre por la ruta
-    // versionada; MediaPipe recibe el runtime como URL de objeto y el modelo
-    // como bytes.
-    expect(fetchMock).toHaveBeenCalledWith(
+    // SGRH-130: el modelo pasa por modelCache y llega como bytes; el runtime
+    // se carga por su URL versionada, para que Chrome guarde lo compilado.
+    expect(fetchMock).toHaveBeenCalledWith(`/models/v/${HASH}/face_landmarker.task`)
+    expect(fetchMock).not.toHaveBeenCalledWith(
       `/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.wasm`
     )
-    expect(fetchMock).toHaveBeenCalledWith(`/models/v/${HASH}/face_landmarker.task`)
     const [fileset, options] = createFace.mock.calls[0]
-    expect(fileset.wasmBinaryPath).toBe('blob:runtime')
+    expect(fileset.wasmBinaryPath).toBe(
+      `/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.wasm`
+    )
     expect(fileset.wasmLoaderPath).toBe(`/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.js`)
     expect(Array.from(options.baseOptions.modelAssetBuffer)).toEqual([1, 2, 3])
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:runtime')
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
   it('con la cache apagada, el Face Landmarker usa las rutas de siempre', async () => {
