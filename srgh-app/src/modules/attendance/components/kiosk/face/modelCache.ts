@@ -23,6 +23,31 @@ import { FACE_MODELS_BASE } from './modelPaths'
 
 const CACHE_NAME = 'sgrh-face-models'
 
+/**
+ * Whether the scanner keeps every model file in this cache (SGRH-130), not
+ * just the hand model. Only with versioned URLs: an unversioned /models file
+ * could change under the same key. NEXT_PUBLIC_FACE_MODEL_CACHE=off switches
+ * the loaders back to plain URL loading without a code change.
+ */
+export const MODEL_CACHE_ENABLED =
+  process.env.NEXT_PUBLIC_FACE_MODEL_CACHE !== 'off' && FACE_MODELS_BASE.startsWith('/models/v/')
+
+let persistRequested = false
+
+/**
+ * Asks the browser not to evict the models when space runs low. Best effort:
+ * browsers may decline, and nothing depends on the answer.
+ */
+function requestPersistentStorage() {
+  if (persistRequested) return
+  persistRequested = true
+  try {
+    void navigator.storage?.persist?.().catch(() => {})
+  } catch {
+    // Unsupported or blocked storage: the models still load.
+  }
+}
+
 async function openCache(): Promise<Cache | null> {
   try {
     if (typeof caches === 'undefined') return null
@@ -58,7 +83,11 @@ export async function loadModelBytes(url: string): Promise<Uint8Array> {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`No se pudo descargar ${url} (HTTP ${response.status})`)
 
-  if (cache) {
+  // An HTML page answered with 200 (a login or error page) is never a model.
+  const storable = !(response.headers.get('content-type') ?? '').includes('text/html')
+
+  if (cache && storable) {
+    requestPersistentStorage()
     try {
       await cache.put(url, response.clone())
       await dropOtherVersions(cache)
@@ -67,4 +96,17 @@ export async function loadModelBytes(url: string): Promise<Uint8Array> {
     }
   }
   return new Uint8Array(await response.arrayBuffer())
+}
+
+/**
+ * Drops a stored file that a runtime refused (SGRH-130), so the next attempt
+ * downloads it again instead of failing on the same bytes forever.
+ */
+export async function evictModel(url: string): Promise<void> {
+  const cache = await openCache()
+  try {
+    await cache?.delete(url)
+  } catch {
+    // Nothing else to do: the next load still works through the network.
+  }
 }

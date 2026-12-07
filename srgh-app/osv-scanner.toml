@@ -1,0 +1,15 @@
+# Alertas de OSV Scanner aceptadas a conciencia (auditoria de dependencias del
+# CI, .github/workflows/ci.yml). Cada una lleva su motivo y vence sola: al
+# llegar la fecha, el CI vuelve a fallar y hay que revisarla de nuevo.
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-07T00:00:00Z
+reason = """
+glob 7.2.3: un patron `ignore` absoluto se salta si la ruta raiz contiene
+llaves {}. Solo lo trae exceljs (nomina, exportar Excel) via archiver-utils y
+rimraf, siempre con rutas fijas del propio paquete, nunca con rutas que escriba
+un usuario. La correccion esta recien en glob 14, una version mayor con otra
+API (sin callbacks), que romperia a archiver y rimraf 2. Revisar al vencer o
+cuando exceljs suba de glob.
+"""

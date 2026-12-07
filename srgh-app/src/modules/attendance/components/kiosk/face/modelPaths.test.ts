@@ -21,6 +21,23 @@ vi.mock('@vladmandic/face-api', () => ({
   ready: Promise.resolve(),
 }))
 
+/** A versioned MediaPipe runtime, served and cached through fetch. */
+function stubVersionedRuntime() {
+  resolveFiles.mockImplementation(async (base: string) => ({
+    wasmLoaderPath: `${base}/vision_wasm_internal.js`,
+    wasmBinaryPath: `${base}/vision_wasm_internal.wasm`,
+  }))
+  const fetchMock = vi.fn().mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])))
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('caches', undefined)
+  // jsdom has no object URLs.
+  Object.assign(URL, {
+    createObjectURL: vi.fn(() => 'blob:runtime'),
+    revokeObjectURL: vi.fn(),
+  })
+  return fetchMock
+}
+
 describe('ruta base de los modelos faciales', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -30,6 +47,8 @@ describe('ruta base de los modelos faciales', () => {
   })
 
   afterEach(() => {
+    Reflect.deleteProperty(URL, 'createObjectURL')
+    Reflect.deleteProperty(URL, 'revokeObjectURL')
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
@@ -48,18 +67,42 @@ describe('ruta base de los modelos faciales', () => {
 
   it('el Face Landmarker pide su runtime y su modelo a la version', async () => {
     vi.stubEnv('NEXT_PUBLIC_FACE_MODELS_HASH', HASH)
+    const fetchMock = stubVersionedRuntime()
     const { getFaceLandmarker } = await import('./faceLandmarker')
     await getFaceLandmarker()
     expect(resolveFiles).toHaveBeenCalledWith(`/models/v/${HASH}/mediapipe-wasm`)
-    expect(createFace.mock.calls[0][1].baseOptions.modelAssetPath).toBe(
-      `/models/v/${HASH}/face_landmarker.task`
+    // SGRH-130: el modelo pasa por modelCache y llega como bytes; el runtime
+    // se carga por su URL versionada, para que Chrome guarde lo compilado.
+    expect(fetchMock).toHaveBeenCalledWith(`/models/v/${HASH}/face_landmarker.task`)
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.wasm`
     )
+    const [fileset, options] = createFace.mock.calls[0]
+    expect(fileset.wasmBinaryPath).toBe(
+      `/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.wasm`
+    )
+    expect(fileset.wasmLoaderPath).toBe(`/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.js`)
+    expect(Array.from(options.baseOptions.modelAssetBuffer)).toEqual([1, 2, 3])
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('con la cache apagada, el Face Landmarker usa las rutas de siempre', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FACE_MODELS_HASH', HASH)
+    vi.stubEnv('NEXT_PUBLIC_FACE_MODEL_CACHE', 'off')
+    const fetchMock = stubVersionedRuntime()
+    const { getFaceLandmarker } = await import('./faceLandmarker')
+    await getFaceLandmarker()
+    expect(fetchMock).not.toHaveBeenCalled()
+    const [fileset, options] = createFace.mock.calls[0]
+    expect(fileset.wasmBinaryPath).toBe(
+      `/models/v/${HASH}/mediapipe-wasm/vision_wasm_internal.wasm`
+    )
+    expect(options.baseOptions.modelAssetPath).toBe(`/models/v/${HASH}/face_landmarker.task`)
   })
 
   it('el Hand Landmarker (registro) comparte la misma version', async () => {
     vi.stubEnv('NEXT_PUBLIC_FACE_MODELS_HASH', HASH)
-    const fetchMock = vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3])))
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = stubVersionedRuntime()
     const { getHandLandmarker } = await import('./handLandmarker')
     await getHandLandmarker()
     expect(resolveFiles).toHaveBeenCalledWith(`/models/v/${HASH}/mediapipe-wasm`)

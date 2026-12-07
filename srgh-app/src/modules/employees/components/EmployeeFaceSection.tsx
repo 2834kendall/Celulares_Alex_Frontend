@@ -14,8 +14,13 @@ import { deleteFaceEnrollment } from '@/modules/attendance/actions/deleteFaceEnr
 import type { FaceStatus } from '@/modules/attendance/actions/getFaceStatus'
 import type { EncryptedVector } from '@/modules/attendance/lib/face/faceCrypto'
 // Los modelos pesados (MediaPipe, face-api, onnxruntime) entran por import()
-// dinamico dentro de FaceScan; se precargan al abrir la pestaña (ver abajo).
-import { FaceScan, preloadFaceScan } from '@/modules/attendance/components/kiosk/face/FaceScan'
+// dinamico dentro de FaceScan; se precargan al abrir la guía (ver abajo).
+import {
+  FaceScan,
+  preloadFaceScan,
+  preloadFaceScanInBackground,
+} from '@/modules/attendance/components/kiosk/face/FaceScan'
+import { yieldToPaint } from '@/modules/attendance/components/kiosk/face/paint'
 import { formatDate } from '@/modules/employees/lib/format'
 
 interface EmployeeFaceSectionProps {
@@ -70,13 +75,18 @@ export function EmployeeFaceSection({
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
 
-  // Los modelos pesan ~20 MB la primera vez. Se empiezan a bajar apenas se
-  // abre la pestaña, cuando el navegador queda libre, para que al tocar
-  // "Capturar rostro" ya estén (o casi). Solo si de verdad se puede capturar.
+  // The models weigh ~20 MB on first use and freeze weak PCs while they warm
+  // up. They used to start loading as soon as the tab opened, which collided
+  // with the click on "Capturar rostro" (SGRH-130). Now they start once the
+  // guide is on screen, so the guide paints first and the load runs while it
+  // is being read.
+  // With the face worker the page does not freeze while the models load, so
+  // they start as soon as the tab is idle and are usually ready by the time
+  // the person reaches the camera. Only when a capture is possible.
   const canCapture = status !== null && hasActiveContract
   useEffect(() => {
     if (!canCapture) return
-    const preload = () => preloadFaceScan(true)
+    const preload = () => preloadFaceScanInBackground(true)
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(preload, { timeout: 2000 })
       return () => window.cancelIdleCallback(id)
@@ -85,8 +95,19 @@ export function EmployeeFaceSection({
     return () => window.clearTimeout(timer)
   }, [canCapture])
 
+  // Without a worker, the load waits for the guide (see above).
+  useEffect(() => {
+    if (step !== 'guide') return
+    let cancelled = false
+    void yieldToPaint().then(() => {
+      if (!cancelled) preloadFaceScan(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [step])
+
   function openGuide() {
-    preloadFaceScan(true)
     setStep('guide')
   }
 

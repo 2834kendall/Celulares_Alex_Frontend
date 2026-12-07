@@ -38,3 +38,7 @@ overrides:
   # Lo trae eslint (solo desarrollo). GHSA-ghv9-86vm-4v8m, critica (CVSS 9.2),
   # corregida en 7.1.0; el rango se queda en la misma version mayor.
   cross-spawn: '>=7.1.0 <8.0.0'
+  # Lo trae typescript-eslint (solo desarrollo). GHSA-3924-r96c-gp9w, baja,
+  # corregida en 11.0.10. Apuntado a su consumidor: los minimatch 3 y 5 del
+  # arbol esperan otra API (ver brace-expansion arriba).
+  '@typescript-eslint/typescript-estree>minimatch': '>=11.0.10 <12.0.0'

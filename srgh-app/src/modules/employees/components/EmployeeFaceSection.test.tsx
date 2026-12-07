@@ -20,8 +20,10 @@ const PAYLOAD = { iv: 'iv', data: 'cifrado' }
 // La camara real (MediaPipe, modelos, getUserMedia) no existe en jsdom: el
 // doble expone un boton por cada desenlace que FaceScan le informa al padre.
 const mockPreload = vi.hoisted(() => vi.fn())
+const mockBackground = vi.hoisted(() => vi.fn(() => false))
 vi.mock('@/modules/attendance/components/kiosk/face/FaceScan', () => ({
   preloadFaceScan: mockPreload,
+  preloadFaceScanInBackground: mockBackground,
   FaceScan: (props: {
     enrollment?: boolean
     onEmbedding: (p: typeof PAYLOAD) => Promise<void>
@@ -75,7 +77,9 @@ describe('<EmployeeFaceSection />', () => {
       renderSection(SIN_REGISTRO)
 
       expect(screen.getByText('Sin registro')).toBeInTheDocument()
-      expect(screen.getByText(/registrá el rostro para que el kiosco la reconozca/i)).toBeInTheDocument()
+      expect(
+        screen.getByText(/registrá el rostro para que el kiosco la reconozca/i)
+      ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /capturar rostro/i })).toBeEnabled()
       expect(screen.queryByRole('button', { name: /eliminar registro/i })).not.toBeInTheDocument()
     })
@@ -121,15 +125,20 @@ describe('<EmployeeFaceSection />', () => {
   })
 
   describe('precarga', () => {
-    it('empieza a bajar los modelos al abrir la pestaña si se puede capturar', async () => {
+    // SGRH-130: bajar los modelos al abrir la pestaña chocaba con el clic en
+    // «Capturar rostro» en equipos débiles. Ahora se bajan al abrir la guía.
+    it('al abrir la pestaña solo intenta la carga en segundo plano (worker)', async () => {
       renderSection(SIN_REGISTRO)
-      await waitFor(() => expect(mockPreload).toHaveBeenCalledWith(true))
+      await waitFor(() => expect(mockBackground).toHaveBeenCalledWith(true))
+      // Sin worker no arranca nada hasta la guía: no se traba la página.
+      expect(mockPreload).not.toHaveBeenCalled()
     })
 
     it('no baja nada sin contrato vigente', async () => {
       renderSection(SIN_REGISTRO, { contrato: false })
       await new Promise((r) => setTimeout(r, 700))
       expect(mockPreload).not.toHaveBeenCalled()
+      expect(mockBackground).not.toHaveBeenCalled()
     })
   })
 
@@ -147,8 +156,9 @@ describe('<EmployeeFaceSection />', () => {
       expect(screen.getByRole('heading', { name: 'Antes de capturar' })).toBeInTheDocument()
       expect(screen.getByText('Sin nada en la cara')).toBeInTheDocument()
       expect(screen.getByText('Lentes claros, sí')).toBeInTheDocument()
-      // Los modelos se bajan mientras se lee la guía; la cámara todavía no.
-      expect(mockPreload).toHaveBeenCalledWith(true)
+      // Los modelos se bajan mientras se lee la guía, después de pintarla; la
+      // cámara todavía no.
+      await waitFor(() => expect(mockPreload).toHaveBeenCalledWith(true))
       expect(screen.queryByTestId('face-scan')).not.toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))

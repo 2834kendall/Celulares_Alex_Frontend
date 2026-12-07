@@ -454,6 +454,33 @@ describe('<KioskScreen />', () => {
       expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeInTheDocument()
     })
 
+    it('modelos que tardan: no culpa a la camara, queda en pantalla y ofrece recargar', () => {
+      vi.useFakeTimers()
+      try {
+        render(<KioskScreen employees={employees} />)
+
+        act(() => {
+          faceScanProps!.onUnavailable(
+            'El reconocimiento facial está tardando en cargar. Esperá un momento e intentá de nuevo.',
+            'modelos'
+          )
+        })
+
+        expect(screen.getByText('Todavía estamos preparando el kiosco')).toBeInTheDocument()
+        expect(screen.queryByText('La cámara no está disponible')).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Recargar la página' })).toBeInTheDocument()
+
+        // Las demas fallas vuelven solas al inicio; esta espera a que alguien actue.
+        act(() => {
+          vi.advanceTimersByTime(60_000)
+        })
+        expect(screen.getByText('Todavía estamos preparando el kiosco')).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('error del servidor al verificar: pide avisar al encargado', async () => {
       mockVerifyFace.mockResolvedValue({ ok: false, error: 'Servicio no disponible.' })
       render(<KioskScreen employees={employees} />)

@@ -15,6 +15,15 @@ const mocks = vi.hoisted(() => ({
   qualityOk: true,
   dark: false,
   faces: 1,
+  worker: null as null | { call: ReturnType<typeof vi.fn> },
+  readPixels: vi.fn(),
+}))
+vi.mock('./faceWorkerFactory', () => ({}))
+vi.mock('./faceWorkerClient', () => ({
+  getFaceWorker: () => mocks.worker,
+  abandonFaceWorker: () => {
+    mocks.worker = null
+  },
 }))
 vi.mock('./faceLandmarker', () => ({
   discardFaceLandmarker: mocks.discardDetector,
@@ -59,6 +68,9 @@ vi.mock('./quality', () => ({
   HAND_ON_FACE_MESSAGE: 'Quita la mano de la cara',
 }))
 vi.mock('@/modules/attendance/lib/face/faceCrypto', () => ({ encryptFacePayload: mocks.encrypt }))
+// The detection loop is driven by the stubbed requestAnimationFrame below; the
+// model loader's paint yields must not take its frames.
+vi.mock('./paint', () => ({ yieldToPaint: async () => {} }))
 
 describe('FaceScan continuity', () => {
   let raf: FrameRequestCallback[]
@@ -102,7 +114,8 @@ describe('FaceScan continuity', () => {
       translate: vi.fn(),
       rotate: vi.fn(),
       drawImage: vi.fn(),
-      getImageData: () => ({}),
+      getImageData: mocks.readPixels.mockImplementation(() => ({})),
+      putImageData: vi.fn(),
     } as never)
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -122,6 +135,7 @@ describe('FaceScan continuity', () => {
     mocks.qualityOk = true
     mocks.dark = false
     mocks.faces = 1
+    mocks.worker = null
     mocks.hands.mockReturnValue({ landmarks: [[{ x: 0.5, y: 0.5 }]] })
     mocks.getHands.mockResolvedValue({ detectForVideo: mocks.hands })
   })
@@ -283,6 +297,108 @@ describe('FaceScan continuity', () => {
     await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
     expect(mocks.stop).toHaveBeenCalled()
   })
+  describe('with the face worker (SGRH-130)', () => {
+    let bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[]
+
+    beforeEach(() => {
+      bitmaps = []
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => {
+          const bitmap = { width: 640, height: 480, close: vi.fn() }
+          bitmaps.push(bitmap)
+          return bitmap
+        })
+      )
+      mocks.worker = {
+        call: vi.fn(async (request: { type: string; frame?: unknown; timestamp?: number }) => {
+          if (request.type === 'face:detect') {
+            const points = mocks.detect(request.frame, request.timestamp)
+            return { faceLandmarks: points ? Array(mocks.faces).fill(points) : [] }
+          }
+          if (request.type === 'hand:detect') return mocks.hands().landmarks
+          if (request.type === 'frame:shade') return { right: 0.5, left: 0.5 }
+          if (request.type === 'frame:crop') return { width: 150, height: 150, data: [] }
+          if (request.type === 'frame:spoof') return mocks.score()
+          return null
+        }),
+      }
+    })
+
+    it('enrolls with every check running on the analyzed frame', async () => {
+      const { onEmbedding } = await mount(true)
+      for (let i = 0; i < 24; i++) await frame()
+
+      expect(onEmbedding).toHaveBeenCalledTimes(1)
+      expect(mocks.embed).toHaveBeenCalledTimes(3)
+      // Detection looks at the bitmap of the frame, not the video, and every
+      // pixel read happens in the worker, on that same frame.
+      expect(mocks.detect.mock.calls[0][0]).toBe(bitmaps[0])
+      const types = new Set(mocks.worker!.call.mock.calls.map(([request]) => request.type))
+      for (const type of ['hand:detect', 'frame:shade', 'frame:spoof', 'frame:crop'])
+        expect(types).toContain(type)
+      expect(mocks.readPixels).not.toHaveBeenCalled()
+      // Each frame goes to the worker as a transfer, not a copy.
+      const detects = mocks.worker!.call.mock.calls.filter(([r]) => r.type === 'face:detect')
+      for (const [request, transfer] of detects) expect(transfer).toEqual([request.frame])
+      // Nothing is left open.
+      for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('still refuses a hand on the face', async () => {
+      mocks.covered = true
+      const { onEmbedding, findByText } = await mount(true)
+      for (let i = 0; i < 30; i++) await frame()
+
+      expect(onEmbedding).not.toHaveBeenCalled()
+      expect(await findByText('Quita la mano de la cara')).toBeInTheDocument()
+    })
+
+    it('keeps scanning on the page when the worker is dropped mid-scan', async () => {
+      const { onEmbedding } = await mount(true)
+      await frame()
+      // A liveness or embedding run failed in the worker and left it.
+      mocks.worker = null
+      for (let i = 0; i < 30; i++) await frame()
+      expect(onEmbedding).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['frame:crop', 'frame:shade', 'frame:spoof'])(
+      'finishes on the page when %s fails in the worker',
+      async (failing) => {
+        const call = mocks.worker!.call
+        const original = call.getMockImplementation() as (request: { type: string }) => unknown
+        call.mockImplementation(async (request: { type: string }) => {
+          if (request.type === failing) throw new Error('worker lost')
+          return original(request)
+        })
+        const { onEmbedding, onUnavailable } = await mount(true)
+        for (let i = 0; i < 40; i++) await frame()
+
+        expect(mocks.worker).toBeNull()
+        expect(onUnavailable).not.toHaveBeenCalled()
+        expect(onEmbedding).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it('stops the scan if a frame cannot be copied for the worker', async () => {
+      const { onUnavailable } = await mount()
+      vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error('bad frame'))
+      await frame()
+      await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
+      expect(mocks.worker).toBeNull()
+    })
+
+    it('stops the scan and drops the worker if a detection fails', async () => {
+      const { onUnavailable } = await mount()
+      mocks.worker!.call.mockRejectedValueOnce(new Error('context lost'))
+      await frame()
+      await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
+      expect(mocks.worker).toBeNull()
+      expect(mocks.stop).toHaveBeenCalled()
+    })
+  })
+
   it('the kiosk never loads the hand detector', async () => {
     const { onEmbedding } = await mount()
     for (let i = 0; i < 24; i++) await frame()
@@ -340,6 +456,15 @@ describe('FaceScan continuity', () => {
     await act(async () => answer({ getTracks: () => [{ stop: mocks.stop }] }))
     await waitFor(() => expect(queryByRole('status')).not.toBeInTheDocument())
     expect(await findByText('Preparando el reconocimiento…')).toBeInTheDocument()
+  })
+  it('once the camera answers, says the wait is the recognition, not the camera', async () => {
+    mocks.getHands.mockReturnValue(new Promise(() => {}))
+    const { findByRole } = render(
+      <FaceScan enrollment onEmbedding={vi.fn()} onUnavailable={vi.fn()} />
+    )
+    const status = await findByRole('status')
+    await waitFor(() => expect(status).toHaveTextContent('Preparando el reconocimiento facial…'))
+    expect(status).not.toHaveTextContent('Preparando la cámara…')
   })
   it('does not enroll with dark glasses on, and resumes once they come off', async () => {
     mocks.dark = true
