@@ -1,4 +1,5 @@
 import { FACE_EMBEDDING_DIM, FACE_INPUT_SIZE } from '@/modules/attendance/lib/face/model'
+import { inWorkerOr } from './faceWorkerClient'
 import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
 import { computeTestEmbedding } from './testEmbedding'
@@ -88,7 +89,8 @@ function getFaceapi(): Promise<typeof import('@vladmandic/face-api')> {
   return faceapiPromise
 }
 
-function loadModel(): Promise<void> {
+/** Loads and warms the recognition model in this thread (page or worker). */
+export function loadEmbeddingModelHere(): Promise<void> {
   if (!modelLoadPromise) {
     modelLoadPromise = getFaceapi()
       .then(async (faceapi) => {
@@ -112,10 +114,27 @@ function loadModel(): Promise<void> {
   return modelLoadPromise
 }
 
-/** Precarga el modelo (para pagar el costo al abrir el kiosco, no al marcar). */
+/**
+ * Precarga el modelo (para pagar el costo al abrir el kiosco, no al marcar).
+ * En el worker cuando hay uno, para que la pagina no se trabe (SGRH-130).
+ */
 export function preloadEmbeddingModel(): Promise<unknown> {
   if (TEST_MODE) return Promise.resolve()
-  return loadModel()
+  return inWorkerOr(
+    (worker) => worker.call({ type: 'embed:load' }),
+    () => loadEmbeddingModelHere()
+  )
+}
+
+/** The raw descriptor of a face crop, computed in this thread. */
+export async function embedHere(
+  faceCanvas: HTMLCanvasElement | OffscreenCanvas
+): Promise<number[]> {
+  const faceapi = await getFaceapi()
+  await loadEmbeddingModelHere()
+  const raw = await faceapi.computeFaceDescriptor(faceCanvas as HTMLCanvasElement)
+  const descriptor = Array.isArray(raw) ? raw[0] : raw
+  return descriptor ? Array.from(descriptor as Float32Array) : []
 }
 
 /**
@@ -131,10 +150,20 @@ export async function computeEmbedding(faceCanvas: HTMLCanvasElement): Promise<n
     return computeTestEmbedding(data)
   }
 
-  const faceapi = await getFaceapi()
-  await loadModel()
-  const raw = await faceapi.computeFaceDescriptor(faceCanvas)
-  const descriptor = Array.isArray(raw) ? raw[0] : raw
+  // SGRH-130: the worker gets the crop's pixels, puts them on an
+  // OffscreenCanvas and runs the same model, so the vector is the same.
+  const descriptor = await inWorkerOr(
+    (worker) => {
+      const ctx = faceCanvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) throw new Error('Canvas sin contexto 2d.')
+      const { data } = ctx.getImageData(0, 0, faceCanvas.width, faceCanvas.height)
+      return worker.call<number[]>(
+        { type: 'embed', width: faceCanvas.width, height: faceCanvas.height, pixels: data },
+        [data.buffer]
+      )
+    },
+    () => embedHere(faceCanvas)
+  )
 
   if (!descriptor || descriptor.length !== FACE_EMBEDDING_DIM) {
     throw new Error(
@@ -146,5 +175,5 @@ export async function computeEmbedding(faceCanvas: HTMLCanvasElement): Promise<n
   // es distancia euclidea (la metrica con la que dlib entreno esta red, con
   // su umbral canonico 0.6) y normalizar destruiria la magnitud que esa
   // metrica necesita — ver faceMath.ts.
-  return Array.from(descriptor)
+  return descriptor
 }

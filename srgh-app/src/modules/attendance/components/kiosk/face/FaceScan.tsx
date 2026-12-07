@@ -21,6 +21,8 @@ import { faceBounds, overlapsPreviousFace, primaryFace, type FaceBounds } from '
 import { getHandLandmarker } from './handLandmarker'
 import { reloadIfVersionGone } from './versionGuard'
 import { yieldToPaint } from './paint'
+// Registers the face worker (SGRH-130). Only the page imports it.
+import './faceWorkerFactory'
 import { computeEmbedding, preloadEmbeddingModel } from './embedding'
 import { preloadAntispoofModel, scoreRealness } from './antispoof'
 import { eyeTiltAngle, faceCropBox, firstFaceLandmarks } from './landmarks'

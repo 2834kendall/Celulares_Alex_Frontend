@@ -1,3 +1,4 @@
+import { inWorkerOr } from './faceWorkerClient'
 import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
 import { warmUp } from './warmUp'
@@ -285,9 +286,39 @@ function getSession(): Promise<Session> {
   return sessionPromise
 }
 
-/** Precarga modelo y runtime (para pagar el costo al abrir el kiosco). */
+/**
+ * Precarga modelo y runtime (para pagar el costo al abrir el kiosco). En el
+ * worker cuando hay uno, para que la pagina no se trabe (SGRH-130).
+ */
 export function preloadAntispoofModel(): Promise<unknown> {
+  return inWorkerOr(
+    (worker) => worker.call({ type: 'spoof:load' }),
+    () => loadAntispoofModelHere()
+  )
+}
+
+/** Loads and warms the model in this thread (page or worker). */
+export function loadAntispoofModelHere(): Promise<unknown> {
   return getSession()
+}
+
+/** Runs the model on a preprocessed input in this thread. */
+export async function runAntispoofHere(tensorData: Float32Array): Promise<number | null> {
+  const ort = await getOrt()
+  const session = await getSession()
+  const output = await session.run({
+    [session.inputNames[0]]: new ort.Tensor('float32', tensorData, [
+      1,
+      3,
+      ANTISPOOF_INPUT,
+      ANTISPOOF_INPUT,
+    ]),
+  })
+
+  const raw = output[session.outputNames[0]]?.data
+  if (!raw) return null
+
+  return realnessFromLogits(Array.from(raw as Float32Array))
 }
 
 /**
@@ -327,19 +358,14 @@ export async function scoreRealness(
 
   const tensorData = preprocess(ctx.getImageData(0, 0, ANTISPOOF_INPUT, ANTISPOOF_INPUT))
 
-  const ort = await getOrt()
-  const session = await getSession()
-  const output = await session.run({
-    [session.inputNames[0]]: new ort.Tensor('float32', tensorData, [
-      1,
-      3,
-      ANTISPOOF_INPUT,
-      ANTISPOOF_INPUT,
-    ]),
-  })
-
-  const raw = output[session.outputNames[0]]?.data
-  if (!raw) return null
-
-  return realnessFromLogits(Array.from(raw as Float32Array))
+  // SGRH-130: the crop and its preprocessing stay here; only the model runs
+  // in the worker, on the very same input. The copy keeps tensorData usable
+  // for the fallback after the transfer.
+  return inWorkerOr(
+    (worker) => {
+      const tensor = tensorData.slice()
+      return worker.call<number | null>({ type: 'spoof', tensor }, [tensor.buffer])
+    },
+    () => runAntispoofHere(tensorData)
+  )
 }

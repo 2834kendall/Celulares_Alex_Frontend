@@ -14,7 +14,11 @@ import { yieldToPaint } from './paint'
 
 /** Canvas chico en blanco: suficiente para que el motor compile todo. */
 export function blankCanvas(size = 64): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
+  // Inside the face worker there is no document (SGRH-130).
+  const canvas =
+    typeof document === 'undefined'
+      ? (new OffscreenCanvas(size, size) as unknown as HTMLCanvasElement)
+      : document.createElement('canvas')
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')
