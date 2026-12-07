@@ -59,6 +59,9 @@ vi.mock('./quality', () => ({
   HAND_ON_FACE_MESSAGE: 'Quita la mano de la cara',
 }))
 vi.mock('@/modules/attendance/lib/face/faceCrypto', () => ({ encryptFacePayload: mocks.encrypt }))
+// The detection loop is driven by the stubbed requestAnimationFrame below; the
+// model loader's paint yields must not take its frames.
+vi.mock('./paint', () => ({ yieldToPaint: async () => {} }))
 
 describe('FaceScan continuity', () => {
   let raf: FrameRequestCallback[]

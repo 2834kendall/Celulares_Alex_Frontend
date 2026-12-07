@@ -20,6 +20,7 @@ import { analysisStride, createFrameRateMeter } from './frameRate'
 import { faceBounds, overlapsPreviousFace, primaryFace, type FaceBounds } from './primaryFace'
 import { getHandLandmarker } from './handLandmarker'
 import { reloadIfVersionGone } from './versionGuard'
+import { yieldToPaint } from './paint'
 import { computeEmbedding, preloadEmbeddingModel } from './embedding'
 import { preloadAntispoofModel, scoreRealness } from './antispoof'
 import { eyeTiltAngle, faceCropBox, firstFaceLandmarks } from './landmarks'
@@ -58,6 +59,13 @@ const SCORE_EVERY = 3
 const DECISION_TIMEOUT_MS = 8000
 
 /**
+ * Longest wait for the models before telling the person to retry or reload
+ * (SGRH-130). Generous on purpose: the first visit downloads the models, and a
+ * slow link must not look like a failure. The loads keep running after it.
+ */
+const MODELS_DEADLINE_MS = 45_000
+
+/**
  * Tiempo que se dedica a juntar candidatos de captura una vez confirmada la
  * vida: se conserva el recorte MAS NITIDO del lote en vez de disparar con el
  * primer frame valido. Un descriptor sacado de un frame borroso acerca a
@@ -91,13 +99,75 @@ const ENROLLMENT_GAP_MS = 300
  * un fallo aca no importa: FaceScan lo vuelve a intentar y lo reporta.
  */
 export function preloadFaceScan(enrollment = false): void {
-  const loads: Promise<unknown>[] = [
-    getFaceLandmarker(FACE_LIMIT),
-    preloadEmbeddingModel(),
-    preloadAntispoofModel(),
-  ]
-  if (enrollment) loads.push(getHandLandmarker())
-  for (const load of loads) load.catch(() => {})
+  loadFaceModels(enrollment).catch(() => {})
+}
+
+type FaceModels = [
+  Awaited<ReturnType<typeof getFaceLandmarker>>,
+  Awaited<ReturnType<typeof getHandLandmarker>> | null,
+]
+
+/**
+ * Loads the models one after another, yielding to the browser between them
+ * (SGRH-130). Loading them in parallel stacked their first inferences (one
+ * to three seconds each, see warmUp.ts) into a single long freeze on weak
+ * devices. The order follows when the scan needs them: the detector first,
+ * then the liveness check and the embedding, and the hand detector only for
+ * enrollment.
+ *
+ * Every model keeps its own memoized promise, so overlapping calls (the
+ * kiosk preload and the scan, or a later enrollment that adds the hand
+ * detector) share the work instead of repeating it.
+ */
+export async function loadFaceModels(enrollment: boolean): Promise<FaceModels> {
+  watchLongTasks()
+  const landmarker = await getFaceLandmarker(FACE_LIMIT)
+  await yieldToPaint()
+  await preloadAntispoofModel()
+  await yieldToPaint()
+  await preloadEmbeddingModel()
+  if (!enrollment) return [landmarker, null]
+  await yieldToPaint()
+  return [landmarker, await getHandLandmarker()]
+}
+
+/** Thrown when the models are still loading after MODELS_DEADLINE_MS. */
+class ModelsTimeoutError extends Error {}
+
+/**
+ * Waits for the models, but not forever (SGRH-130). Measured as wall time:
+ * a long task can delay the timer, and models that settled meanwhile still
+ * win because their resolution runs before the late timer. `cancel` drops the
+ * timer when the scan goes away first.
+ */
+function withModelsDeadline(models: Promise<FaceModels>): {
+  promise: Promise<FaceModels>
+  cancel: () => void
+} {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ModelsTimeoutError()), MODELS_DEADLINE_MS)
+  })
+  const cancel = () => clearTimeout(timer)
+  return { promise: Promise.race([models, deadline]).finally(cancel), cancel }
+}
+
+let longTasksWatched = false
+
+/** Debug only: logs the main-thread blocks the models cause. */
+function watchLongTasks() {
+  if (!DEBUG || longTasksWatched || typeof PerformanceObserver === 'undefined') return
+  if (!PerformanceObserver.supportedEntryTypes?.includes('longtask')) return
+  longTasksWatched = true
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        console.info('[kiosk longtask]', Math.round(entry.duration), 'ms')
+      }
+    }).observe({ type: 'longtask', buffered: true })
+  } catch {
+    // Debug aid only: it must never get in the way of loading the models.
+  }
 }
 
 const DEBUG = process.env.NEXT_PUBLIC_FACE_DEBUG === 'true'
@@ -122,6 +192,8 @@ export interface FaceScanProps {
    *   configurar. El kiosco no puede reconocer a nadie.
    * - `captura`: la camara anda, pero no se logro una captura valida a tiempo
    *   (luz, lentes, movimiento) o fallo el analisis de un frame. Reintentable.
+   * - `modelos`: los modelos siguen cargando pasado el limite de espera. La
+   *   carga continua; reintentar o recargar lo resuelve (SGRH-130).
    * Antes los dos casos se mostraban como «La cámara no está disponible», y
    * quien no lograba completar el escaneo creia que la camara estaba rota.
    */
@@ -135,7 +207,7 @@ export interface FaceScanProps {
   onSpoof?: () => void
 }
 
-export type FaceScanFailureKind = 'camara' | 'captura'
+export type FaceScanFailureKind = 'camara' | 'captura' | 'modelos'
 
 /** Color del ovalo y del anillo por tono. Siempre va junto al texto. */
 const TONE_STROKE: Record<ScanTone, string> = {
@@ -272,6 +344,7 @@ export function FaceScan({
 
   useEffect(() => {
     let cancelled = false
+    let cancelModelsDeadline = () => {}
     doneRef.current = false
     unavailableRef.current = false
     const stopCamera = () => {
@@ -318,14 +391,11 @@ export function FaceScan({
       // Los dos modelos pesados se precargan en paralelo con el detector
       // para que el costo se pague al abrir el kiosco y no al marcar. El
       // registro suma el detector de manos.
-      const modelsPromise = timeFaceStage('models', () =>
-        Promise.all([
-          getFaceLandmarker(FACE_LIMIT),
-          enrollment ? getHandLandmarker() : Promise.resolve(null),
-          preloadEmbeddingModel(),
-          preloadAntispoofModel(),
-        ])
-      )
+      const modelsPromise = timeFaceStage('models', () => {
+        const deadline = withModelsDeadline(loadFaceModels(enrollment))
+        cancelModelsDeadline = deadline.cancel
+        return deadline.promise
+      })
       // Ninguna de las dos debe quedar como rechazo sin manejar si la otra
       // falla primero.
       modelsPromise.catch(() => {})
@@ -334,6 +404,7 @@ export function FaceScan({
       try {
         stream = await cameraPromise
       } catch {
+        cancelModelsDeadline()
         fail('No se pudo acceder a la cámara.', 'camara')
         return
       }
@@ -365,7 +436,16 @@ export function FaceScan({
         const models = await modelsPromise
         landmarker = models[0]
         handLandmarker = models[1]
-      } catch {
+      } catch (err) {
+        if (err instanceof ModelsTimeoutError) {
+          // The loads may still finish: no reload here, which would throw away
+          // a half-finished download (SGRH-130).
+          fail(
+            'El reconocimiento facial está tardando en cargar. Esperá un momento e intentá de nuevo.',
+            'modelos'
+          )
+          return
+        }
         // Un kiosco con el build anterior puede pedir una version de modelos que
         // el servidor ya no tiene (SGRH-124): sin PIN no habria como marcar. Si
         // es eso, recarga una vez para tomar el build actual.
@@ -848,6 +928,7 @@ export function FaceScan({
 
     return () => {
       cancelled = true
+      cancelModelsDeadline()
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       streamRef.current?.getTracks().forEach((t) => t.stop())
       streamRef.current = null

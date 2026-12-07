@@ -6,6 +6,7 @@ import {
   CalendarOff,
   CheckCircle2,
   Coffee,
+  Hourglass,
   Loader2,
   LogIn,
   LogOut,
@@ -71,6 +72,11 @@ interface FaceVerified {
 interface Failure {
   titulo: string
   detalle: string
+  /**
+   * The models are still loading (SGRH-130): the screen stays until someone
+   * acts, and offers a reload in case the load is stuck.
+   */
+  sticky?: boolean
 }
 
 const AVISA_AL_ENCARGADO =
@@ -244,7 +250,7 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
   }, [successLabel, reset])
 
   useEffect(() => {
-    if (!failure) return
+    if (!failure || failure.sticky) return
     const timeout = setTimeout(reset, FAILURE_DISPLAY_MS)
     return () => clearTimeout(timeout)
   }, [failure, reset])
@@ -304,9 +310,11 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
     setFailure(
       kind === 'camara'
         ? { titulo: 'La cámara no está disponible', detalle: `${reason} ${AVISA_AL_ENCARGADO}` }
-        : // La camara anda: el escaneo no llego a una captura valida a
-          // tiempo. El motivo ya dice que hacer (luz, lentes, quedarse quieto).
-          { titulo: 'No pudimos escanear tu rostro', detalle: reason }
+        : kind === 'modelos'
+          ? { titulo: 'Todavía estamos preparando el kiosco', detalle: reason, sticky: true }
+          : // La camara anda: el escaneo no llego a una captura valida a
+            // tiempo. El motivo ya dice que hacer (luz, lentes, quedarse quieto).
+            { titulo: 'No pudimos escanear tu rostro', detalle: reason }
     )
   }, [])
 
@@ -394,12 +402,28 @@ export function KioskScreen({ employees, formatoHora = FORMATO_HORA_DEFAULT }: K
       )
     }
 
-    if (failure) {
+    // Offline wins over "still loading": reloading without a network would
+    // leave the kiosk on the browser's error page.
+    if (failure && !(failure.sticky && !isOnline)) {
       return (
-        <StatusPanel icon={UserX} tone="rose" titulo={failure.titulo} detalle={failure.detalle}>
+        <StatusPanel
+          icon={failure.sticky ? Hourglass : UserX}
+          tone={failure.sticky ? 'amber' : 'rose'}
+          titulo={failure.titulo}
+          detalle={failure.detalle}
+        >
           <PrimaryButton onClick={reset} icon={RotateCcw}>
             Intentar de nuevo
           </PrimaryButton>
+          {failure.sticky && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-11 rounded-xl px-4 text-base font-semibold text-slate-600 underline underline-offset-4 outline-none transition hover:text-slate-900 focus-visible:ring-4 focus-visible:ring-blue-300"
+            >
+              Recargar la página
+            </button>
+          )}
         </StatusPanel>
       )
     }

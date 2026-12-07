@@ -10,6 +10,7 @@
  * kiosco), no frente a la persona. Un fallo del calentamiento no importa: el
  * modelo igual sirve, solo que el primer cuadro real pagara la compilacion.
  */
+import { yieldToPaint } from './paint'
 
 /** Canvas chico en blanco: suficiente para que el motor compile todo. */
 export function blankCanvas(size = 64): HTMLCanvasElement {
@@ -26,6 +27,9 @@ export function blankCanvas(size = 64): HTMLCanvasElement {
 
 /** Corre `run` y traga cualquier error: calentar es una optimizacion. */
 export async function warmUp(run: () => unknown): Promise<void> {
+  // Lets the page paint between creating the model and its first, blocking
+  // inference (SGRH-130).
+  await yieldToPaint()
   try {
     await run()
   } catch {
