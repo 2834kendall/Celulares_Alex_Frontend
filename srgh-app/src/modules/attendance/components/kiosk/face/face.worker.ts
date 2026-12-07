@@ -11,7 +11,8 @@
  */
 import type { WorkerRequest, WorkerResponse } from './faceWorkerProtocol'
 import { embedHere, loadEmbeddingModelHere } from './embedding'
-import { loadAntispoofModelHere, runAntispoofHere } from './antispoof'
+import { antispoofInput, loadAntispoofModelHere, runAntispoofHere } from './antispoof'
+import { cropFace, sampleEyeShade } from './framePixels'
 import { getFaceLandmarker } from './faceLandmarker'
 import { getHandLandmarker } from './handLandmarker'
 import { FACE_LIMIT } from './faceLimit'
@@ -22,6 +23,11 @@ let faceapiReady: Promise<void> | null = null
 
 /** The frame the face detector saw last; the hand check runs on the same one. */
 let lastFrame: ImageBitmap | null = null
+
+function currentFrame(): ImageBitmap {
+  if (!lastFrame) throw new Error('No hay cuadro para analizar.')
+  return lastFrame
+}
 
 function keepFrame(frame: ImageBitmap) {
   lastFrame?.close()
@@ -75,6 +81,18 @@ async function handle(request: WorkerRequest): Promise<unknown> {
         request.frame.close()
         throw err
       }
+    }
+    case 'frame:shade':
+      return sampleEyeShade(currentFrame(), request.landmarks)
+    case 'frame:crop':
+      // Only the pixels travel back; the page builds its own canvas.
+      return (
+        cropFace(currentFrame(), request.width, request.height, request.landmarks)?.pixels ?? null
+      )
+    case 'frame:spoof': {
+      // Read before the first await: a later frame may arrive meanwhile.
+      const input = antispoofInput(currentFrame(), request.landmarks, request.width, request.height)
+      return input ? runAntispoofHere(input) : null
     }
     case 'hand:detect': {
       if (!lastFrame) throw new Error('No hay cuadro para revisar las manos.')

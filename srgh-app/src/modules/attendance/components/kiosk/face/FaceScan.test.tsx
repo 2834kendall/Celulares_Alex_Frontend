@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   dark: false,
   faces: 1,
   worker: null as null | { call: ReturnType<typeof vi.fn> },
+  readPixels: vi.fn(),
 }))
 vi.mock('./faceWorkerFactory', () => ({}))
 vi.mock('./faceWorkerClient', () => ({
@@ -113,7 +114,8 @@ describe('FaceScan continuity', () => {
       translate: vi.fn(),
       rotate: vi.fn(),
       drawImage: vi.fn(),
-      getImageData: () => ({}),
+      getImageData: mocks.readPixels.mockImplementation(() => ({})),
+      putImageData: vi.fn(),
     } as never)
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -315,6 +317,9 @@ describe('FaceScan continuity', () => {
             return { faceLandmarks: points ? Array(mocks.faces).fill(points) : [] }
           }
           if (request.type === 'hand:detect') return mocks.hands().landmarks
+          if (request.type === 'frame:shade') return { right: 0.5, left: 0.5 }
+          if (request.type === 'frame:crop') return { width: 150, height: 150, data: [] }
+          if (request.type === 'frame:spoof') return mocks.score()
           return null
         }),
       }
@@ -326,11 +331,16 @@ describe('FaceScan continuity', () => {
 
       expect(onEmbedding).toHaveBeenCalledTimes(1)
       expect(mocks.embed).toHaveBeenCalledTimes(3)
-      // Detection and liveness look at the bitmap of the frame, not the video.
+      // Detection looks at the bitmap of the frame, not the video, and every
+      // pixel read happens in the worker, on that same frame.
       expect(mocks.detect.mock.calls[0][0]).toBe(bitmaps[0])
-      expect(bitmaps).toContain(mocks.score.mock.calls[0][0])
-      const types = mocks.worker!.call.mock.calls.map(([request]) => request.type)
-      expect(types).toContain('hand:detect')
+      const types = new Set(mocks.worker!.call.mock.calls.map(([request]) => request.type))
+      for (const type of ['hand:detect', 'frame:shade', 'frame:spoof', 'frame:crop'])
+        expect(types).toContain(type)
+      expect(mocks.readPixels).not.toHaveBeenCalled()
+      // Each frame goes to the worker as a transfer, not a copy.
+      const detects = mocks.worker!.call.mock.calls.filter(([r]) => r.type === 'face:detect')
+      for (const [request, transfer] of detects) expect(transfer).toEqual([request.frame])
       // Nothing is left open.
       for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1)
     })
@@ -352,6 +362,24 @@ describe('FaceScan continuity', () => {
       for (let i = 0; i < 30; i++) await frame()
       expect(onEmbedding).toHaveBeenCalledTimes(1)
     })
+
+    it.each(['frame:crop', 'frame:shade', 'frame:spoof'])(
+      'finishes on the page when %s fails in the worker',
+      async (failing) => {
+        const call = mocks.worker!.call
+        const original = call.getMockImplementation() as (request: { type: string }) => unknown
+        call.mockImplementation(async (request: { type: string }) => {
+          if (request.type === failing) throw new Error('worker lost')
+          return original(request)
+        })
+        const { onEmbedding, onUnavailable } = await mount(true)
+        for (let i = 0; i < 40; i++) await frame()
+
+        expect(mocks.worker).toBeNull()
+        expect(onUnavailable).not.toHaveBeenCalled()
+        expect(onEmbedding).toHaveBeenCalledTimes(1)
+      }
+    )
 
     it('stops the scan if a frame cannot be copied for the worker', async () => {
       const { onUnavailable } = await mount()

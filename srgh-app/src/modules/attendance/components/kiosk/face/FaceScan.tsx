@@ -14,7 +14,6 @@ import {
   InconsistentEnrollmentError,
 } from '@/modules/attendance/lib/face/enrollment'
 import { timeFaceStage } from './timing'
-import { FACE_INPUT_SIZE } from '@/modules/attendance/lib/face/model'
 import { getFaceLandmarker } from './faceLandmarker'
 import { FACE_LIMIT } from './faceLimit'
 import {
@@ -32,14 +31,13 @@ import { yieldToPaint } from './paint'
 // Registers the face worker (SGRH-130). Only the page imports it.
 import './faceWorkerFactory'
 import { computeEmbedding, preloadEmbeddingModel } from './embedding'
-import { preloadAntispoofModel, scoreRealness } from './antispoof'
-import { eyeTiltAngle, faceCropBox, firstFaceLandmarks } from './landmarks'
+import { preloadAntispoofModel } from './antispoof'
+import { firstFaceLandmarks } from './landmarks'
 import { getScanVisual, MESSAGE_HOLD_MS, type ScanPhase, type ScanTone } from './scanVisual'
 import {
   assessPixels,
   assessQuality,
   DARK_GLASSES_MESSAGE,
-  eyeShade,
   HAND_ON_FACE_MESSAGE,
   looksLikeDarkGlasses,
   handCoversFace,
@@ -90,7 +88,6 @@ const CROWDED_HOLD_MS = 1000
  * de lentes oscuros no compita con el detector de rostro.
  */
 const SHADE_EVERY = 2
-const SHADE_SIZE = { w: 160, h: 120 }
 const DARK_STREAK = 4
 
 /** Mensaje cuando hay mas de una persona frente a la camara (registro). */
@@ -544,7 +541,6 @@ export function FaceScan({
       // Mediciones seguidas con los ojos oscuros (ver lentes oscuros abajo).
       let darkStreak = 0
       let shadeTick = 0
-      let shadeCanvas: HTMLCanvasElement | null = null
       const frameRate = createFrameRateMeter()
       let firstVideoFrameAt: number | null = null
       let videoFrames = 0
@@ -555,23 +551,6 @@ export function FaceScan({
       let previousPrimary: FaceBounds | null = null
       let hadMultipleFaces = false
       let crowdedSince: number | null = null
-
-      /** Brillo de ojos vs piel sobre una copia chica del cuadro actual. */
-      function sampleEyeShade(v: CanvasImageSource, landmarks: { x: number; y: number }[]) {
-        if (!shadeCanvas) {
-          shadeCanvas = document.createElement('canvas')
-          shadeCanvas.width = SHADE_SIZE.w
-          shadeCanvas.height = SHADE_SIZE.h
-        }
-        const ctx = shadeCanvas.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return null
-        try {
-          ctx.drawImage(v, 0, 0, SHADE_SIZE.w, SHADE_SIZE.h)
-          return eyeShade(ctx.getImageData(0, 0, SHADE_SIZE.w, SHADE_SIZE.h), landmarks)
-        } catch {
-          return null
-        }
-      }
 
       function showHint(next: string | null) {
         if (next) lastHint = next
@@ -611,44 +590,6 @@ export function FaceScan({
         lastCandidateMs = -Infinity
         setLivenessSamples(0)
         setCaptureProgress(0)
-      }
-
-      /** Recorte alineado del rostro, listo para el modelo de embeddings. */
-      function buildCrop(
-        frame: AnalyzedFrame,
-        landmarks: { x: number; y: number }[]
-      ): HTMLCanvasElement | null {
-        const box = faceCropBox(landmarks, frame.width, frame.height)
-        const angle = eyeTiltAngle(landmarks, frame.width, frame.height)
-        if (!box || angle === null) return null
-
-        const canvas = document.createElement('canvas')
-        canvas.width = FACE_INPUT_SIZE
-        canvas.height = FACE_INPUT_SIZE
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return null
-
-        // Nivelar los ojos antes de recortar: face-api.js espera un chip
-        // alineado (igual que dlib), no un bounding-box crudo — ver
-        // eyeTiltAngle en landmarks.ts.
-        const centerX = box.x + box.size / 2
-        const centerY = box.y + box.size / 2
-        ctx.save()
-        ctx.translate(FACE_INPUT_SIZE / 2, FACE_INPUT_SIZE / 2)
-        ctx.rotate(-angle)
-        ctx.drawImage(
-          frame.image,
-          centerX - box.size / 2,
-          centerY - box.size / 2,
-          box.size,
-          box.size,
-          -FACE_INPUT_SIZE / 2,
-          -FACE_INPUT_SIZE / 2,
-          FACE_INPUT_SIZE,
-          FACE_INPUT_SIZE
-        )
-        ctx.restore()
-        return canvas
       }
 
       function capture(canvas: HTMLCanvasElement, livenessProof: LivenessProof) {
@@ -697,6 +638,15 @@ export function FaceScan({
             )
           }
         })()
+      }
+
+      /**
+       * The worker failed mid-scan: drop it and go on with the next frame,
+       * which reloads the detectors on the page (see the top of analyze).
+       */
+      const leaveWorker = () => {
+        void detectors.discard()
+        rafRef.current = requestAnimationFrame(loop)
       }
 
       // One frame at a time: the next one is requested only when this one is
@@ -755,8 +705,9 @@ export function FaceScan({
             if (cancelled || doneRef.current) return
           }
 
-          // The worker gets a copy of this frame; the page keeps it for the
-          // crops and checks below, so they all look at the analyzed frame.
+          // The worker gets this frame and does every read of it (detection,
+          // eyes, crop, liveness), so they all look at the analyzed frame and
+          // the page never waits for the GPU.
           if (detectors.inWorker) {
             let bitmap: ImageBitmap
             try {
@@ -886,7 +837,17 @@ export function FaceScan({
           // El kiosco guarda esa pista para el mensaje de tiempo agotado.
           shadeTick += 1
           if (shadeTick % SHADE_EVERY === 0) {
-            const shade = sampleEyeShade(frame.image, landmarks)
+            // SGRH-130: the pixels are read where the frame lives (the worker
+            // when there is one), with the same function.
+            let shade: Awaited<ReturnType<FaceDetectors['eyeShade']>>
+            try {
+              shade = await detectors.eyeShade(frame.image, landmarks)
+            } catch {
+              if (!detectors.inWorker) throw new Error('eye shade failed')
+              leaveWorker()
+              return
+            }
+            if (cancelled || doneRef.current) return
             darkStreak = looksLikeDarkGlasses(shade) ? darkStreak + 1 : 0
             if (enrollment && DEBUG && shade)
               console.info('[face] ojos/piel', shade.right.toFixed(2), shade.left.toFixed(2))
@@ -915,7 +876,8 @@ export function FaceScan({
               scoring = true
               lastScoreFrame = videoFrames
               const sampleGeneration = generation
-              void scoreRealness(frame.image, landmarks, frame.width, frame.height)
+              void detectors
+                .realness(frame.image, landmarks, frame.width, frame.height)
                 .then((score) => {
                   if (
                     !cancelled &&
@@ -980,13 +942,20 @@ export function FaceScan({
 
           // ---- Fase 2: capturar el mejor encuadre ----
           setStatus('capturando')
-          const canvas = buildCrop(frame, landmarks)
-          if (canvas) {
-            const ctx = canvas.getContext('2d', { willReadFrequently: true })
+          let cropped: Awaited<ReturnType<FaceDetectors['crop']>>
+          try {
+            cropped = await detectors.crop(frame.image, frame.width, frame.height, landmarks)
+          } catch {
+            if (!detectors.inWorker) throw new Error('face crop failed')
+            leaveWorker()
+            return
+          }
+          if (cancelled || doneRef.current) return
+          if (cropped) {
+            const { canvas } = cropped
             // La nitidez se mide sobre el RECORTE y no sobre el frame completo:
             // lo que importa es que este definida la cara, no el fondo.
-            const image = ctx?.getImageData(0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE)
-            const pixels = image ? assessPixels(image) : null
+            const pixels = assessPixels(cropped.pixels)
             const sharpness = pixels?.sharpness ?? 0
 
             // Reject empty/flat captures without inventing device-specific blur thresholds.

@@ -1,4 +1,5 @@
 import { inWorkerOr } from './faceWorkerClient'
+import { createCanvas } from './framePixels'
 import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
 import { warmUp } from './warmUp'
@@ -207,7 +208,6 @@ type OrtModule = typeof import('onnxruntime-web/wasm')
 type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>
 
 let ortPromise: Promise<OrtModule> | null = null
-let scratch: HTMLCanvasElement | null = null
 let sessionPromise: Promise<Session> | null = null
 
 /**
@@ -318,32 +318,33 @@ export async function runAntispoofHere(tensorData: Float32Array): Promise<number
   return realnessFromLogits(Array.from(raw as Float32Array))
 }
 
+let scratch: HTMLCanvasElement | OffscreenCanvas | null = null
+
 /**
- * Puntaje de realidad (0..1) del rostro presente en `source`. Recorta con la
- * convencion oficial a partir de los landmarks, corre el modelo y devuelve la
- * probabilidad de la clase real. null si no se pudo evaluar.
+ * The model's input for the face in `source`: the official crop around the
+ * landmarks, scaled to ANTISPOOF_INPUT and preprocessed. Synchronous, so the
+ * frame is read before anything else happens. The page and the face worker
+ * both use it (SGRH-130).
  */
-export async function scoreRealness(
+export function antispoofInput(
   source: CanvasImageSource,
   landmarks: { x: number; y: number }[],
   frameWidth: number,
   frameHeight: number
-): Promise<number | null> {
+): Float32Array | null {
   const bbox = landmarksBoundingBox(landmarks, frameWidth, frameHeight)
   if (!bbox) return null
 
   const rect = antispoofCropBox(bbox, frameWidth, frameHeight)
   if (!rect || rect.width <= 0 || rect.height <= 0) return null
 
-  // One canvas for every sample instead of a new one each time (SGRH-130):
-  // it is drawn and read before this function first awaits.
-  scratch ??= document.createElement('canvas')
-  const canvas = scratch
-  canvas.width = ANTISPOOF_INPUT
-  canvas.height = ANTISPOOF_INPUT
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  scratch ??= createCanvas(ANTISPOOF_INPUT, ANTISPOOF_INPUT)
+  const ctx = scratch.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
   if (!ctx) return null
 
+  // The canvas is reused: nothing of the previous sample may remain.
+  ctx.clearRect(0, 0, ANTISPOOF_INPUT, ANTISPOOF_INPUT)
   ctx.drawImage(
     source,
     rect.x,
@@ -356,7 +357,22 @@ export async function scoreRealness(
     ANTISPOOF_INPUT
   )
 
-  const tensorData = preprocess(ctx.getImageData(0, 0, ANTISPOOF_INPUT, ANTISPOOF_INPUT))
+  return preprocess(ctx.getImageData(0, 0, ANTISPOOF_INPUT, ANTISPOOF_INPUT))
+}
+
+/**
+ * Puntaje de realidad (0..1) del rostro presente en `source`. Recorta con la
+ * convencion oficial a partir de los landmarks, corre el modelo y devuelve la
+ * probabilidad de la clase real. null si no se pudo evaluar.
+ */
+export async function scoreRealness(
+  source: CanvasImageSource,
+  landmarks: { x: number; y: number }[],
+  frameWidth: number,
+  frameHeight: number
+): Promise<number | null> {
+  const tensorData = antispoofInput(source, landmarks, frameWidth, frameHeight)
+  if (!tensorData) return null
 
   // SGRH-130: the crop and its preprocessing stay here; only the model runs
   // in the worker, on the very same input. The copy keeps tensorData usable

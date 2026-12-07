@@ -1,5 +1,7 @@
 /** Messages between the page and the face worker (SGRH-130). */
 
+type Landmarks = { x: number; y: number }[]
+
 export type WorkerRequest =
   | { type: 'face:load' }
   | { type: 'hand:load' }
@@ -9,6 +11,10 @@ export type WorkerRequest =
    */
   | { type: 'face:detect'; frame: ImageBitmap; timestamp: number }
   | { type: 'hand:detect'; timestamp: number }
+  /** Pixel work on the frame of the last face:detect (see framePixels.ts). */
+  | { type: 'frame:shade'; landmarks: Landmarks }
+  | { type: 'frame:crop'; landmarks: Landmarks; width: number; height: number }
+  | { type: 'frame:spoof'; landmarks: Landmarks; width: number; height: number }
   | { type: 'embed:load' }
   | { type: 'spoof:load' }
   /** RGBA pixels of the face crop, as getImageData returns them. */

@@ -137,7 +137,8 @@ describe('loadFaceModels with the face worker', () => {
     await expect(detectors.detectFace(frame as never, 9)).resolves.toEqual({
       faceLandmarks: [['remote']],
     })
-    expect(call).toHaveBeenLastCalledWith({ type: 'face:detect', frame, timestamp: 9 })
+    // The frame is transferred: the page does not read it again.
+    expect(call).toHaveBeenLastCalledWith({ type: 'face:detect', frame, timestamp: 9 }, [frame])
     await detectors.detectHands!(frame as never, 9)
     expect(call).toHaveBeenLastCalledWith({ type: 'hand:detect', timestamp: 9 })
   })
