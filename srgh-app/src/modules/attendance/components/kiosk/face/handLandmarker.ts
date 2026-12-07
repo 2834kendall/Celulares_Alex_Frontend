@@ -35,6 +35,9 @@ export function getHandLandmarker(): Promise<HandLandmarker> {
           // Copia por intento: el reintento en CPU no debe recibir un buffer que
           // el primero ya haya consumido.
           baseOptions: { modelAssetBuffer: model.slice(), delegate },
+          // In the face worker there is no document: MediaPipe draws on its
+          // own OffscreenCanvas to use the GPU there (SGRH-130).
+          ...(typeof document === 'undefined' && { canvas: new OffscreenCanvas(1, 1) }),
           runningMode: 'VIDEO',
           numHands: 2,
         })

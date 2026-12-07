@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   hands: vi.fn(),
   yieldToPaint: vi.fn(),
   reloadIfVersionGone: vi.fn(),
+  worker: null as null | { call: ReturnType<typeof vi.fn> },
+  abandon: vi.fn(),
 }))
 
 vi.mock('./faceLandmarker', () => ({
@@ -31,9 +33,17 @@ vi.mock('./antispoof', () => ({
 }))
 vi.mock('./paint', () => ({ yieldToPaint: mocks.yieldToPaint }))
 vi.mock('./versionGuard', () => ({ reloadIfVersionGone: mocks.reloadIfVersionGone }))
+vi.mock('./faceWorkerFactory', () => ({}))
+vi.mock('./faceWorkerClient', () => ({
+  getFaceWorker: () => mocks.worker,
+  abandonFaceWorker: () => {
+    mocks.abandon()
+    mocks.worker = null
+  },
+}))
 
-const DETECTOR = { detectForVideo: vi.fn() }
-const HANDS = { detectForVideo: vi.fn() }
+const DETECTOR = { detectForVideo: vi.fn(() => ({ faceLandmarks: [['face']] })) }
+const HANDS = { detectForVideo: vi.fn(() => ({ landmarks: [['hand']] })) }
 
 function track(name: string, value?: unknown) {
   return async () => {
@@ -51,21 +61,28 @@ beforeEach(() => {
   mocks.hands.mockImplementation(track('hands', HANDS))
   mocks.yieldToPaint.mockImplementation(track('paint'))
   mocks.reloadIfVersionGone.mockResolvedValue(false)
+  mocks.worker = null
 })
 
 describe('loadFaceModels', () => {
   it('loads the kiosk models one at a time, painting between them', async () => {
-    const models = await loadFaceModels(false)
+    const detectors = await loadFaceModels(false)
 
-    expect(models).toEqual([DETECTOR, null])
+    expect(detectors.inWorker).toBe(false)
+    expect(detectors.detectHands).toBeNull()
+    await expect(detectors.detectFace('frame' as never, 5)).resolves.toEqual({
+      faceLandmarks: [['face']],
+    })
+    expect(DETECTOR.detectForVideo).toHaveBeenCalledWith('frame', 5)
     expect(mocks.order).toEqual(['landmarker', 'paint', 'antispoof', 'paint', 'embedding'])
     expect(mocks.hands).not.toHaveBeenCalled()
   })
 
   it('adds the hand detector last, only for enrollment', async () => {
-    const models = await loadFaceModels(true)
+    const detectors = await loadFaceModels(true)
 
-    expect(models).toEqual([DETECTOR, HANDS])
+    await expect(detectors.detectHands!('frame' as never, 7)).resolves.toEqual([['hand']])
+    expect(HANDS.detectForVideo).toHaveBeenCalledWith('frame', 7)
     expect(mocks.order).toEqual([
       'landmarker',
       'paint',
@@ -97,6 +114,54 @@ describe('loadFaceModels', () => {
 
     await expect(loadFaceModels(false)).rejects.toThrow('404')
     expect(mocks.embedding).not.toHaveBeenCalled()
+  })
+})
+
+describe('loadFaceModels with the face worker', () => {
+  it('loads every model in the worker and detects there', async () => {
+    const call = vi.fn(async (request: { type: string }) => {
+      mocks.order.push(request.type)
+      return request.type === 'face:detect' ? { faceLandmarks: [['remote']] } : null
+    })
+    mocks.worker = { call }
+
+    const detectors = await loadFaceModels(true)
+
+    expect(detectors.inWorker).toBe(true)
+    expect(mocks.order).toEqual(['face:load', 'antispoof', 'embedding', 'hand:load'])
+    // Nothing loads on the page.
+    expect(mocks.landmarker).not.toHaveBeenCalled()
+    expect(mocks.hands).not.toHaveBeenCalled()
+
+    const frame = { bitmap: true }
+    await expect(detectors.detectFace(frame as never, 9)).resolves.toEqual({
+      faceLandmarks: [['remote']],
+    })
+    expect(call).toHaveBeenLastCalledWith({ type: 'face:detect', frame, timestamp: 9 })
+    await detectors.detectHands!(frame as never, 9)
+    expect(call).toHaveBeenLastCalledWith({ type: 'hand:detect', timestamp: 9 })
+  })
+
+  it('falls back to the page when the worker cannot load the detector', async () => {
+    mocks.worker = { call: vi.fn().mockRejectedValue(new Error('no WebGL in worker')) }
+
+    const detectors = await loadFaceModels(false)
+
+    expect(mocks.abandon).toHaveBeenCalled()
+    expect(detectors.inWorker).toBe(false)
+    expect(mocks.landmarker).toHaveBeenCalled()
+  })
+
+  it('falls back to the page when a preload had to leave the worker', async () => {
+    mocks.worker = { call: vi.fn().mockResolvedValue(null) }
+    mocks.antispoof.mockImplementation(async () => {
+      mocks.worker = null
+    })
+
+    const detectors = await loadFaceModels(false)
+
+    expect(detectors.inWorker).toBe(false)
+    expect(mocks.landmarker).toHaveBeenCalled()
   })
 })
 

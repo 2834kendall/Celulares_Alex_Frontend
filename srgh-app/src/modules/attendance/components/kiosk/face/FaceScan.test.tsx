@@ -15,6 +15,14 @@ const mocks = vi.hoisted(() => ({
   qualityOk: true,
   dark: false,
   faces: 1,
+  worker: null as null | { call: ReturnType<typeof vi.fn> },
+}))
+vi.mock('./faceWorkerFactory', () => ({}))
+vi.mock('./faceWorkerClient', () => ({
+  getFaceWorker: () => mocks.worker,
+  abandonFaceWorker: () => {
+    mocks.worker = null
+  },
 }))
 vi.mock('./faceLandmarker', () => ({
   discardFaceLandmarker: mocks.discardDetector,
@@ -125,6 +133,7 @@ describe('FaceScan continuity', () => {
     mocks.qualityOk = true
     mocks.dark = false
     mocks.faces = 1
+    mocks.worker = null
     mocks.hands.mockReturnValue({ landmarks: [[{ x: 0.5, y: 0.5 }]] })
     mocks.getHands.mockResolvedValue({ detectForVideo: mocks.hands })
   })
@@ -286,6 +295,82 @@ describe('FaceScan continuity', () => {
     await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
     expect(mocks.stop).toHaveBeenCalled()
   })
+  describe('with the face worker (SGRH-130)', () => {
+    let bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[]
+
+    beforeEach(() => {
+      bitmaps = []
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => {
+          const bitmap = { width: 640, height: 480, close: vi.fn() }
+          bitmaps.push(bitmap)
+          return bitmap
+        })
+      )
+      mocks.worker = {
+        call: vi.fn(async (request: { type: string; frame?: unknown; timestamp?: number }) => {
+          if (request.type === 'face:detect') {
+            const points = mocks.detect(request.frame, request.timestamp)
+            return { faceLandmarks: points ? Array(mocks.faces).fill(points) : [] }
+          }
+          if (request.type === 'hand:detect') return mocks.hands().landmarks
+          return null
+        }),
+      }
+    })
+
+    it('enrolls with every check running on the analyzed frame', async () => {
+      const { onEmbedding } = await mount(true)
+      for (let i = 0; i < 24; i++) await frame()
+
+      expect(onEmbedding).toHaveBeenCalledTimes(1)
+      expect(mocks.embed).toHaveBeenCalledTimes(3)
+      // Detection and liveness look at the bitmap of the frame, not the video.
+      expect(mocks.detect.mock.calls[0][0]).toBe(bitmaps[0])
+      expect(bitmaps).toContain(mocks.score.mock.calls[0][0])
+      const types = mocks.worker!.call.mock.calls.map(([request]) => request.type)
+      expect(types).toContain('hand:detect')
+      // Nothing is left open.
+      for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('still refuses a hand on the face', async () => {
+      mocks.covered = true
+      const { onEmbedding, findByText } = await mount(true)
+      for (let i = 0; i < 30; i++) await frame()
+
+      expect(onEmbedding).not.toHaveBeenCalled()
+      expect(await findByText('Quita la mano de la cara')).toBeInTheDocument()
+    })
+
+    it('keeps scanning on the page when the worker is dropped mid-scan', async () => {
+      const { onEmbedding } = await mount(true)
+      await frame()
+      // A liveness or embedding run failed in the worker and left it.
+      mocks.worker = null
+      for (let i = 0; i < 30; i++) await frame()
+      expect(onEmbedding).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops the scan if a frame cannot be copied for the worker', async () => {
+      const { onUnavailable } = await mount()
+      vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error('bad frame'))
+      await frame()
+      await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
+      expect(mocks.worker).toBeNull()
+    })
+
+    it('stops the scan and drops the worker if a detection fails', async () => {
+      const { onUnavailable } = await mount()
+      mocks.worker!.call.mockRejectedValueOnce(new Error('context lost'))
+      await frame()
+      await waitFor(() => expect(onUnavailable).toHaveBeenCalledTimes(1))
+      expect(mocks.worker).toBeNull()
+      expect(mocks.stop).toHaveBeenCalled()
+    })
+  })
+
   it('the kiosk never loads the hand detector', async () => {
     const { onEmbedding } = await mount()
     for (let i = 0; i < 24; i++) await frame()

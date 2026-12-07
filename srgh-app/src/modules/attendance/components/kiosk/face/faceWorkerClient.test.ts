@@ -37,6 +37,7 @@ beforeEach(() => {
   resetFaceWorkerForTests()
   vi.stubGlobal('Worker', FakeWorker)
   vi.stubGlobal('OffscreenCanvas', class {})
+  vi.stubGlobal('createImageBitmap', vi.fn())
   setFaceWorkerFactory(() => new (globalThis.Worker as unknown as typeof FakeWorker)() as never)
 })
 
@@ -62,9 +63,17 @@ describe('getFaceWorker', () => {
     expect(getFaceWorker()).toBeNull()
   })
 
-  it('stays off once abandoned', () => {
-    getFaceWorker()
+  it('stays off once abandoned, and frees the worker', async () => {
+    const worker = getFaceWorker()!
+    const pending = worker.call({ type: 'face:load' })
     abandonFaceWorker()
+    expect(getFaceWorker()).toBeNull()
+    expect(FakeWorker.instances[0].terminated).toBe(true)
+    await expect(pending).rejects.toThrow('abandoned')
+  })
+
+  it('is off without createImageBitmap', () => {
+    vi.stubGlobal('createImageBitmap', undefined)
     expect(getFaceWorker()).toBeNull()
   })
 })

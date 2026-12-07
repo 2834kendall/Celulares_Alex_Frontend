@@ -15,7 +15,15 @@ import {
 } from '@/modules/attendance/lib/face/enrollment'
 import { timeFaceStage } from './timing'
 import { FACE_INPUT_SIZE } from '@/modules/attendance/lib/face/model'
-import { discardFaceLandmarker, getFaceLandmarker } from './faceLandmarker'
+import { getFaceLandmarker } from './faceLandmarker'
+import { FACE_LIMIT } from './faceLimit'
+import {
+  pageDetectors,
+  workerDetectors,
+  type FaceDetection,
+  type FaceDetectors,
+} from './faceDetectors'
+import { abandonFaceWorker, getFaceWorker } from './faceWorkerClient'
 import { analysisStride, createFrameRateMeter } from './frameRate'
 import { faceBounds, overlapsPreviousFace, primaryFace, type FaceBounds } from './primaryFace'
 import { getHandLandmarker } from './handLandmarker'
@@ -85,8 +93,6 @@ const SHADE_EVERY = 2
 const SHADE_SIZE = { w: 160, h: 120 }
 const DARK_STREAK = 4
 
-const FACE_LIMIT = 2
-
 /** Mensaje cuando hay mas de una persona frente a la camara (registro). */
 export const TWO_FACES_MESSAGE = 'Que solo una persona quede frente a la cámara'
 
@@ -104,11 +110,6 @@ export function preloadFaceScan(enrollment = false): void {
   loadFaceModels(enrollment).catch(() => {})
 }
 
-type FaceModels = [
-  Awaited<ReturnType<typeof getFaceLandmarker>>,
-  Awaited<ReturnType<typeof getHandLandmarker>> | null,
-]
-
 /**
  * Loads the models one after another, yielding to the browser between them
  * (SGRH-130). Loading them in parallel stacked their first inferences (one
@@ -121,16 +122,42 @@ type FaceModels = [
  * kiosk preload and the scan, or a later enrollment that adds the hand
  * detector) share the work instead of repeating it.
  */
-export async function loadFaceModels(enrollment: boolean): Promise<FaceModels> {
+export async function loadFaceModels(enrollment: boolean): Promise<FaceDetectors> {
   watchLongTasks()
+
+  // SGRH-130: with a worker, every model loads and runs there and the page
+  // never freezes. Any failure abandons the worker and loads on the page.
+  const worker = getFaceWorker()
+  if (worker) {
+    try {
+      await worker.call({ type: 'face:load' })
+      await preloadAntispoofModel()
+      await preloadEmbeddingModel()
+      if (enrollment) await worker.call({ type: 'hand:load' })
+      // The two preloads fall back to the page on their own; if they had to,
+      // the worker is gone and the detectors must come from the page too.
+      if (getFaceWorker() === worker) return workerDetectors(worker, enrollment)
+    } catch {
+      abandonFaceWorker()
+    }
+  }
+
   const landmarker = await getFaceLandmarker(FACE_LIMIT)
   await yieldToPaint()
   await preloadAntispoofModel()
   await yieldToPaint()
   await preloadEmbeddingModel()
-  if (!enrollment) return [landmarker, null]
+  if (!enrollment) return pageDetectors(landmarker, null)
   await yieldToPaint()
-  return [landmarker, await getHandLandmarker()]
+  return pageDetectors(landmarker, await getHandLandmarker())
+}
+
+/** The frame a scan step analyzes, and the one its crops come from. */
+interface AnalyzedFrame {
+  image: HTMLVideoElement | ImageBitmap
+  width: number
+  height: number
+  close: () => void
 }
 
 /** Thrown when the models are still loading after MODELS_DEADLINE_MS. */
@@ -142,8 +169,8 @@ class ModelsTimeoutError extends Error {}
  * win because their resolution runs before the late timer. `cancel` drops the
  * timer when the scan goes away first.
  */
-function withModelsDeadline(models: Promise<FaceModels>): {
-  promise: Promise<FaceModels>
+function withModelsDeadline(models: Promise<FaceDetectors>): {
+  promise: Promise<FaceDetectors>
   cancel: () => void
 } {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -432,12 +459,9 @@ export function FaceScan({
 
       if (cancelled) return
 
-      let landmarker: Awaited<ReturnType<typeof getFaceLandmarker>>
-      let handLandmarker: Awaited<ReturnType<typeof getHandLandmarker>> | null
+      let detectors: FaceDetectors
       try {
-        const models = await modelsPromise
-        landmarker = models[0]
-        handLandmarker = models[1]
+        detectors = await modelsPromise
       } catch (err) {
         if (err instanceof ModelsTimeoutError) {
           // The loads may still finish: no reload here, which would throw away
@@ -499,7 +523,7 @@ export function FaceScan({
       let crowdedSince: number | null = null
 
       /** Brillo de ojos vs piel sobre una copia chica del cuadro actual. */
-      function sampleEyeShade(v: HTMLVideoElement, landmarks: { x: number; y: number }[]) {
+      function sampleEyeShade(v: CanvasImageSource, landmarks: { x: number; y: number }[]) {
         if (!shadeCanvas) {
           shadeCanvas = document.createElement('canvas')
           shadeCanvas.width = SHADE_SIZE.w
@@ -557,11 +581,11 @@ export function FaceScan({
 
       /** Recorte alineado del rostro, listo para el modelo de embeddings. */
       function buildCrop(
-        v: HTMLVideoElement,
+        frame: AnalyzedFrame,
         landmarks: { x: number; y: number }[]
       ): HTMLCanvasElement | null {
-        const box = faceCropBox(landmarks, v.videoWidth, v.videoHeight)
-        const angle = eyeTiltAngle(landmarks, v.videoWidth, v.videoHeight)
+        const box = faceCropBox(landmarks, frame.width, frame.height)
+        const angle = eyeTiltAngle(landmarks, frame.width, frame.height)
         if (!box || angle === null) return null
 
         const canvas = document.createElement('canvas')
@@ -579,7 +603,7 @@ export function FaceScan({
         ctx.translate(FACE_INPUT_SIZE / 2, FACE_INPUT_SIZE / 2)
         ctx.rotate(-angle)
         ctx.drawImage(
-          v,
+          frame.image,
           centerX - box.size / 2,
           centerY - box.size / 2,
           box.size,
@@ -641,286 +665,336 @@ export function FaceScan({
         })()
       }
 
+      // One frame at a time: the next one is requested only when this one is
+      // done, so with the worker no frame waits behind another (SGRH-130).
       const loop = () => {
-        if (cancelled || doneRef.current) return
-        const v = videoRef.current
-        const now = performance.now()
-        const videoReady = v && v.readyState >= 2
-        if (
-          (!enrollment || videoReady) &&
-          startMs !== null &&
-          now - startMs > DECISION_TIMEOUT_MS
-        ) {
-          fail(
-            timeoutMessage(
-              'No pudimos completar una captura válida. Ajustá la luz e intentá de nuevo.'
-            )
-          )
-          return
-        }
-        if (!videoReady) {
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-        if (document.hidden || v.currentTime === lastVideoTime) {
-          if (document.hidden) resetCapture(true)
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-        lastVideoTime = v.currentTime
+        void analyze().catch(() => fail('No se pudo analizar la cámara. Intentá de nuevo.'))
+      }
 
-        if (!enrollment) {
-          firstVideoFrameAt ??= now
-          videoFrames += 1
-          // Medir antes de saltar evita que el salto reduzca su propia estimación.
-          const fps = frameRate.record(now)
-          const stride = now - firstVideoFrameAt >= RATE_WARMUP_MS ? analysisStride(fps) : 1
-          if (videoFrames - lastAnalyzedFrame < stride) {
+      const analyze = async () => {
+        let frame: AnalyzedFrame | null = null
+        try {
+          if (cancelled || doneRef.current) return
+          const v = videoRef.current
+          const now = performance.now()
+          const videoReady = v && v.readyState >= 2
+          if (
+            (!enrollment || videoReady) &&
+            startMs !== null &&
+            now - startMs > DECISION_TIMEOUT_MS
+          ) {
+            fail(
+              timeoutMessage(
+                'No pudimos completar una captura válida. Ajustá la luz e intentá de nuevo.'
+              )
+            )
+            return
+          }
+          if (!videoReady) {
             rafRef.current = requestAnimationFrame(loop)
             return
           }
-          lastAnalyzedFrame = videoFrames
-        }
-
-        let result: ReturnType<typeof landmarker.detectForVideo>
-        try {
-          result = landmarker.detectForVideo(v, now)
-          detectionFrames += 1
-          detectionMs += performance.now() - now
-        } catch {
-          const reportFailure = () => fail('No se pudo analizar la cámara. Intentá de nuevo.')
-          if (enrollment) reportFailure()
-          else void discardFaceLandmarker(FACE_LIMIT).then(reportFailure)
-          return
-        }
-        const selection = enrollment
-          ? { landmarks: firstFaceLandmarks(result), crowded: false }
-          : primaryFace(result?.faceLandmarks ?? [], v.videoWidth, v.videoHeight)
-        const { landmarks } = selection
-
-        // Registro: una sola persona en cuadro. Con dos, no hay forma de saber
-        // de quien es el rostro que se guarda (SGRH-117).
-        if (enrollment && landmarks && (result.faceLandmarks?.length ?? 0) > 1) {
-          resetCapture(true)
-          setStatus('ajusta_encuadre')
-          showHint(TWO_FACES_MESSAGE)
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-
-        if (!landmarks) {
-          resetCapture(true)
-          setStatus('buscando_rostro')
-          setHint(null)
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-
-        if (startMs === null) startMs = now
-        if (!enrollment) {
-          if (scanStartedAt !== null) scanFrames += 1
-          const multipleFaces = (result.faceLandmarks?.length ?? 0) > 1
-          const bounds = faceBounds(landmarks)
-          if (
-            (multipleFaces || hadMultipleFaces) &&
-            previousPrimary &&
-            !overlapsPreviousFace(previousPrimary, bounds)
-          ) {
-            // La evidencia de una cara no respalda la captura de otra.
-            resetCapture()
-            crowdedSince = null
-            darkStreak = 0
-          }
-          previousPrimary = bounds
-          hadMultipleFaces = multipleFaces
-          crowdedSince = selection.crowded ? (crowdedSince ?? now) : null
-          setCrowded(selection.crowded)
-        }
-        const quality = assessQuality(landmarks, {
-          oval: ovalInVideo(
-            v.videoWidth,
-            v.videoHeight,
-            4 / 3,
-            OVAL_WIDTH_SHARE,
-            OVAL_HEIGHT_SHARE
-          ),
-        })
-        if (!quality || !quality.ok) {
-          resetCapture()
-          setStatus('ajusta_encuadre')
-          showHint(quality ? qualityMessage(quality.issues) : null)
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-        if (!enrollment && scanStartedAt === null) {
-          scanStartedAt = now
-          scanFrames = 1
-        }
-
-        // Registro: una mano sobre la cara invalida TODO lo juntado hasta ahi
-        // y reinicia el plazo, para que la persona tenga tiempo de quitarla.
-        // Se revisa en cada frame: basta un frame con la mano encima para que
-        // ninguna de las tres capturas pueda salir tapada.
-        if (handLandmarker) {
-          let covered = false
-          try {
-            const hands = handLandmarker.detectForVideo(v, now).landmarks ?? []
-            covered = hands.length > 0 && handCoversFace(landmarks, hands)
-          } catch {
-            fail('No se pudo analizar la cámara. Intentá de nuevo.')
+          if (document.hidden || v.currentTime === lastVideoTime) {
+            if (document.hidden) resetCapture(true)
+            rafRef.current = requestAnimationFrame(loop)
             return
           }
-          if (covered) {
+          lastVideoTime = v.currentTime
+
+          if (!enrollment) {
+            firstVideoFrameAt ??= now
+            videoFrames += 1
+            // Medir antes de saltar evita que el salto reduzca su propia estimación.
+            const fps = frameRate.record(now)
+            const stride = now - firstVideoFrameAt >= RATE_WARMUP_MS ? analysisStride(fps) : 1
+            if (videoFrames - lastAnalyzedFrame < stride) {
+              rafRef.current = requestAnimationFrame(loop)
+              return
+            }
+            lastAnalyzedFrame = videoFrames
+          }
+
+          // A worker dropped mid-scan (a liveness or embedding run failed
+          // there) leaves the detectors to the page for the rest of it.
+          if (detectors.inWorker && !getFaceWorker()) {
+            detectors = await loadFaceModels(enrollment)
+            if (cancelled || doneRef.current) return
+          }
+
+          // The worker gets a copy of this frame; the page keeps it for the
+          // crops and checks below, so they all look at the analyzed frame.
+          if (detectors.inWorker) {
+            let bitmap: ImageBitmap
+            try {
+              bitmap = await createImageBitmap(v)
+            } catch {
+              // Not a frame we can send: same as a detection failure.
+              void detectors
+                .discard()
+                .then(() => fail('No se pudo analizar la cámara. Intentá de nuevo.'))
+              return
+            }
+            if (cancelled || doneRef.current) {
+              bitmap.close()
+              return
+            }
+            frame = {
+              image: bitmap,
+              width: bitmap.width,
+              height: bitmap.height,
+              close: () => bitmap.close(),
+            }
+          } else {
+            frame = { image: v, width: v.videoWidth, height: v.videoHeight, close: () => {} }
+          }
+
+          let result: FaceDetection
+          try {
+            result = await detectors.detectFace(frame.image, now)
+            detectionFrames += 1
+            detectionMs += performance.now() - now
+          } catch {
+            const reportFailure = () => fail('No se pudo analizar la cámara. Intentá de nuevo.')
+            if (enrollment && !detectors.inWorker) reportFailure()
+            else void detectors.discard().then(reportFailure)
+            return
+          }
+          if (cancelled || doneRef.current) return
+          const selection = enrollment
+            ? { landmarks: firstFaceLandmarks(result), crowded: false }
+            : primaryFace(result?.faceLandmarks ?? [], frame.width, frame.height)
+          const { landmarks } = selection
+
+          // Registro: una sola persona en cuadro. Con dos, no hay forma de saber
+          // de quien es el rostro que se guarda (SGRH-117).
+          if (enrollment && landmarks && (result.faceLandmarks?.length ?? 0) > 1) {
             resetCapture(true)
             setStatus('ajusta_encuadre')
-            showHint(HAND_ON_FACE_MESSAGE)
+            showHint(TWO_FACES_MESSAGE)
             rafRef.current = requestAnimationFrame(loop)
             return
           }
-        }
 
-        // Se exige una racha para que un parpadeo no se confunda con lentes.
-        // El kiosco guarda esa pista para el mensaje de tiempo agotado.
-        shadeTick += 1
-        if (shadeTick % SHADE_EVERY === 0) {
-          const shade = sampleEyeShade(v, landmarks)
-          darkStreak = looksLikeDarkGlasses(shade) ? darkStreak + 1 : 0
-          if (enrollment && DEBUG && shade)
-            console.info('[face] ojos/piel', shade.right.toFixed(2), shade.left.toFixed(2))
-        }
-        if (enrollment && darkStreak >= DARK_STREAK) {
-          resetCapture(true)
-          setStatus('ajusta_encuadre')
-          showHint(DARK_GLASSES_MESSAGE)
-          rafRef.current = requestAnimationFrame(loop)
-          return
-        }
-        setHint(null)
-
-        // ---- Fase 1: decidir si hay una persona real ----
-        if (!proof) {
-          setStatus('evaluando')
-          frameCount += 1
-
-          // La inferencia es asincrona: se lanza sin bloquear el loop y se
-          // ignoran los frames que lleguen mientras una sigue en vuelo.
-          // El salto de cuadros no debe multiplicar la espera entre muestras.
-          const sampleDue = enrollment
-            ? frameCount % SCORE_EVERY === 0
-            : videoFrames - lastScoreFrame >= SCORE_EVERY
-          if (!scoring && sampleDue) {
-            scoring = true
-            lastScoreFrame = videoFrames
-            const sampleGeneration = generation
-            void scoreRealness(v, landmarks, v.videoWidth, v.videoHeight)
-              .then((score) => {
-                if (
-                  !cancelled &&
-                  !doneRef.current &&
-                  sampleGeneration === generation &&
-                  score !== null
-                ) {
-                  scores.push(score)
-                  setLivenessSamples(scores.length)
-                }
-              })
-              .catch(() => {
-                // Un fallo suelto de inferencia no debe tumbar la sesion; si
-                // fallan todas, el timeout se encarga.
-              })
-              .finally(() => {
-                scoring = false
-              })
+          if (!landmarks) {
+            resetCapture(true)
+            setStatus('buscando_rostro')
+            setHint(null)
+            rafRef.current = requestAnimationFrame(loop)
+            return
           }
 
-          if (DEBUG) {
-            setDebug({
-              ultimo: scores.length > 0 ? scores[scores.length - 1] : null,
-              mediana: scores.length > 0 ? median(scores) : null,
-              muestras: scores.length,
-              confirmado: false,
-            })
+          if (startMs === null) startMs = now
+          if (!enrollment) {
+            if (scanStartedAt !== null) scanFrames += 1
+            const multipleFaces = (result.faceLandmarks?.length ?? 0) > 1
+            const bounds = faceBounds(landmarks)
+            if (
+              (multipleFaces || hadMultipleFaces) &&
+              previousPrimary &&
+              !overlapsPreviousFace(previousPrimary, bounds)
+            ) {
+              // La evidencia de una cara no respalda la captura de otra.
+              resetCapture()
+              crowdedSince = null
+              darkStreak = 0
+            }
+            previousPrimary = bounds
+            hadMultipleFaces = multipleFaces
+            crowdedSince = selection.crowded ? (crowdedSince ?? now) : null
+            setCrowded(selection.crowded)
+          }
+          const quality = assessQuality(landmarks, {
+            oval: ovalInVideo(
+              frame.width,
+              frame.height,
+              4 / 3,
+              OVAL_WIDTH_SHARE,
+              OVAL_HEIGHT_SHARE
+            ),
+          })
+          if (!quality || !quality.ok) {
+            resetCapture()
+            setStatus('ajusta_encuadre')
+            showHint(quality ? qualityMessage(quality.issues) : null)
+            rafRef.current = requestAnimationFrame(loop)
+            return
+          }
+          if (!enrollment && scanStartedAt === null) {
+            scanStartedAt = now
+            scanFrames = 1
           }
 
-          if (scores.length >= MIN_SAMPLES) {
-            const score = median(scores)
-
-            if (score >= LIVE_THRESHOLD) {
-              proof = { method: 'textura', score, samples: scores.length }
-            } else if (score <= SPOOF_THRESHOLD) {
-              rejectSpoof()
+          // Registro: una mano sobre la cara invalida TODO lo juntado hasta ahi
+          // y reinicia el plazo, para que la persona tenga tiempo de quitarla.
+          // Se revisa en cada frame: basta un frame con la mano encima para que
+          // ninguna de las tres capturas pueda salir tapada.
+          if (detectors.detectHands) {
+            let covered = false
+            try {
+              const hands = await detectors.detectHands(frame.image, now)
+              covered = hands.length > 0 && handCoversFace(landmarks, hands)
+            } catch {
+              if (detectors.inWorker) void detectors.discard()
+              fail('No se pudo analizar la cámara. Intentá de nuevo.')
               return
             }
-            // Zona muerta: seguir midiendo hasta el timeout.
+            if (cancelled || doneRef.current) return
+            if (covered) {
+              resetCapture(true)
+              setStatus('ajusta_encuadre')
+              showHint(HAND_ON_FACE_MESSAGE)
+              rafRef.current = requestAnimationFrame(loop)
+              return
+            }
           }
 
+          // Se exige una racha para que un parpadeo no se confunda con lentes.
+          // El kiosco guarda esa pista para el mensaje de tiempo agotado.
+          shadeTick += 1
+          if (shadeTick % SHADE_EVERY === 0) {
+            const shade = sampleEyeShade(frame.image, landmarks)
+            darkStreak = looksLikeDarkGlasses(shade) ? darkStreak + 1 : 0
+            if (enrollment && DEBUG && shade)
+              console.info('[face] ojos/piel', shade.right.toFixed(2), shade.left.toFixed(2))
+          }
+          if (enrollment && darkStreak >= DARK_STREAK) {
+            resetCapture(true)
+            setStatus('ajusta_encuadre')
+            showHint(DARK_GLASSES_MESSAGE)
+            rafRef.current = requestAnimationFrame(loop)
+            return
+          }
+          setHint(null)
+
+          // ---- Fase 1: decidir si hay una persona real ----
           if (!proof) {
-            if (now - startMs > DECISION_TIMEOUT_MS) {
-              fail(timeoutMessage('No pudimos confirmar que haya una persona frente a la cámara.'))
+            setStatus('evaluando')
+            frameCount += 1
+
+            // La inferencia es asincrona: se lanza sin bloquear el loop y se
+            // ignoran los frames que lleguen mientras una sigue en vuelo.
+            // El salto de cuadros no debe multiplicar la espera entre muestras.
+            const sampleDue = enrollment
+              ? frameCount % SCORE_EVERY === 0
+              : videoFrames - lastScoreFrame >= SCORE_EVERY
+            if (!scoring && sampleDue) {
+              scoring = true
+              lastScoreFrame = videoFrames
+              const sampleGeneration = generation
+              void scoreRealness(frame.image, landmarks, frame.width, frame.height)
+                .then((score) => {
+                  if (
+                    !cancelled &&
+                    !doneRef.current &&
+                    sampleGeneration === generation &&
+                    score !== null
+                  ) {
+                    scores.push(score)
+                    setLivenessSamples(scores.length)
+                  }
+                })
+                .catch(() => {
+                  // Un fallo suelto de inferencia no debe tumbar la sesion; si
+                  // fallan todas, el timeout se encarga.
+                })
+                .finally(() => {
+                  scoring = false
+                })
+            }
+
+            if (DEBUG) {
+              setDebug({
+                ultimo: scores.length > 0 ? scores[scores.length - 1] : null,
+                mediana: scores.length > 0 ? median(scores) : null,
+                muestras: scores.length,
+                confirmado: false,
+              })
+            }
+
+            if (scores.length >= MIN_SAMPLES) {
+              const score = median(scores)
+
+              if (score >= LIVE_THRESHOLD) {
+                proof = { method: 'textura', score, samples: scores.length }
+              } else if (score <= SPOOF_THRESHOLD) {
+                rejectSpoof()
+                return
+              }
+              // Zona muerta: seguir midiendo hasta el timeout.
+            }
+
+            if (!proof) {
+              if (now - startMs > DECISION_TIMEOUT_MS) {
+                fail(
+                  timeoutMessage('No pudimos confirmar que haya una persona frente a la cámara.')
+                )
+                return
+              }
+              rafRef.current = requestAnimationFrame(loop)
               return
             }
-            rafRef.current = requestAnimationFrame(loop)
-            return
+
+            if (DEBUG) {
+              setDebug({
+                ultimo: scores[scores.length - 1] ?? null,
+                mediana: proof.score,
+                muestras: proof.samples,
+                confirmado: true,
+              })
+            }
           }
 
-          if (DEBUG) {
-            setDebug({
-              ultimo: scores[scores.length - 1] ?? null,
-              mediana: proof.score,
-              muestras: proof.samples,
-              confirmado: true,
-            })
-          }
-        }
+          // ---- Fase 2: capturar el mejor encuadre ----
+          setStatus('capturando')
+          const canvas = buildCrop(frame, landmarks)
+          if (canvas) {
+            const ctx = canvas.getContext('2d', { willReadFrequently: true })
+            // La nitidez se mide sobre el RECORTE y no sobre el frame completo:
+            // lo que importa es que este definida la cara, no el fondo.
+            const image = ctx?.getImageData(0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE)
+            const pixels = image ? assessPixels(image) : null
+            const sharpness = pixels?.sharpness ?? 0
 
-        // ---- Fase 2: capturar el mejor encuadre ----
-        setStatus('capturando')
-        const canvas = buildCrop(v, landmarks)
-        if (canvas) {
-          const ctx = canvas.getContext('2d', { willReadFrequently: true })
-          // La nitidez se mide sobre el RECORTE y no sobre el frame completo:
-          // lo que importa es que este definida la cara, no el fondo.
-          const image = ctx?.getImageData(0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE)
-          const pixels = image ? assessPixels(image) : null
-          const sharpness = pixels?.sharpness ?? 0
+            // Reject empty/flat captures without inventing device-specific blur thresholds.
+            if (!pixels?.ok) {
+              showHint('Mejora la luz y mantén el rostro quieto')
+              rafRef.current = requestAnimationFrame(loop)
+              return
+            }
+            if (
+              enrollment &&
+              now - lastCandidateMs >= ENROLLMENT_GAP_MS &&
+              candidates.length < ENROLLMENT_CAPTURES
+            ) {
+              candidates.push({ canvas, sharpness })
+              lastCandidateMs = now
+            }
 
-          // Reject empty/flat captures without inventing device-specific blur thresholds.
-          if (!pixels?.ok) {
-            showHint('Mejora la luz y mantén el rostro quieto')
-            rafRef.current = requestAnimationFrame(loop)
-            return
+            if (!best || sharpness > best.sharpness) best = { canvas, sharpness }
+            if (captureStartMs === null) captureStartMs = now
+            setCaptureProgress(
+              enrollment
+                ? candidates.length / ENROLLMENT_CAPTURES
+                : Math.min(1, (now - captureStartMs) / CAPTURE_WINDOW_MS)
+            )
           }
+
+          // Se dispara con el mejor candidato del lote, no con el primero.
           if (
-            enrollment &&
-            now - lastCandidateMs >= ENROLLMENT_GAP_MS &&
-            candidates.length < ENROLLMENT_CAPTURES
+            best &&
+            captureStartMs !== null &&
+            now - captureStartMs >= CAPTURE_WINDOW_MS &&
+            (crowdedSince === null || now - crowdedSince >= CROWDED_HOLD_MS) &&
+            (!enrollment || candidates.length === ENROLLMENT_CAPTURES)
           ) {
-            candidates.push({ canvas, sharpness })
-            lastCandidateMs = now
+            capture(best.canvas, proof)
+            return
           }
 
-          if (!best || sharpness > best.sharpness) best = { canvas, sharpness }
-          if (captureStartMs === null) captureStartMs = now
-          setCaptureProgress(
-            enrollment
-              ? candidates.length / ENROLLMENT_CAPTURES
-              : Math.min(1, (now - captureStartMs) / CAPTURE_WINDOW_MS)
-          )
+          rafRef.current = requestAnimationFrame(loop)
+        } finally {
+          frame?.close()
         }
-
-        // Se dispara con el mejor candidato del lote, no con el primero.
-        if (
-          best &&
-          captureStartMs !== null &&
-          now - captureStartMs >= CAPTURE_WINDOW_MS &&
-          (crowdedSince === null || now - crowdedSince >= CROWDED_HOLD_MS) &&
-          (!enrollment || candidates.length === ENROLLMENT_CAPTURES)
-        ) {
-          capture(best.canvas, proof)
-          return
-        }
-
-        rafRef.current = requestAnimationFrame(loop)
       }
 
       rafRef.current = requestAnimationFrame(loop)

@@ -29,6 +29,8 @@ export interface FaceWorker {
 let instance: FaceWorker | null | undefined
 let broken = false
 let createWorker: (() => Worker) | null = null
+/** Stops the running worker and rejects what it still owes. */
+let shutDown: ((reason: unknown) => void) | null = null
 
 /**
  * Registered by faceWorkerFactory.ts, which only the page imports. Keeping
@@ -45,13 +47,16 @@ function supported(): boolean {
     process.env.NEXT_PUBLIC_FACE_WORKER !== 'off' &&
     typeof window !== 'undefined' &&
     typeof Worker !== 'undefined' &&
-    typeof OffscreenCanvas !== 'undefined'
+    typeof OffscreenCanvas !== 'undefined' &&
+    typeof createImageBitmap === 'function'
   )
 }
 
 /** Marks the worker as unusable: every later call runs on the main thread. */
 export function abandonFaceWorker(): void {
   broken = true
+  // Frees the worker's models and GPU memory; the page loads its own.
+  shutDown?.(new Error('Face worker abandoned'))
 }
 
 export function getFaceWorker(): FaceWorker | null {
@@ -78,7 +83,9 @@ export function getFaceWorker(): FaceWorker | null {
     }
     pending.clear()
     worker.terminate()
+    shutDown = null
   }
+  shutDown = failAll
 
   worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
     const { id } = event.data
@@ -101,8 +108,8 @@ export function getFaceWorker(): FaceWorker | null {
       const id = nextId++
       return new Promise<T>((resolve, reject) => {
         const entry: Pending = { resolve: resolve as (value: unknown) => void, reject }
-        // Model loading has its own deadline in FaceScan; runs get one here.
-        if (request.type === 'embed' || request.type === 'spoof') {
+        // Loading has its own deadline in FaceScan; every run gets one here.
+        if (!request.type.endsWith(':load')) {
           entry.timer = setTimeout(() => {
             pending.delete(id)
             failAll(new Error(`Face worker ${request.type} timed out`))
@@ -140,4 +147,5 @@ export async function inWorkerOr<T>(
 export function resetFaceWorkerForTests(): void {
   instance = undefined
   broken = false
+  shutDown = null
 }

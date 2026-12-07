@@ -67,6 +67,9 @@ export function getFaceLandmarker(maxFaces = 1): Promise<FaceLandmarker> {
           baseOptions: model
             ? { modelAssetBuffer: model.slice(), delegate }
             : { modelAssetPath: MODEL_PATH, delegate },
+          // In the face worker there is no document: MediaPipe draws on its
+          // own OffscreenCanvas to use the GPU there (SGRH-130).
+          ...(typeof document === 'undefined' && { canvas: new OffscreenCanvas(1, 1) }),
           runningMode: 'VIDEO',
           numFaces: maxFaces,
           outputFaceBlendshapes: false,
