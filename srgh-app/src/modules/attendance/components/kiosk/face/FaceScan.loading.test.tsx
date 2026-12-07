@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FaceScan, loadFaceModels } from './FaceScan'
+import { FaceScan, loadFaceModels, preloadFaceScanInBackground } from './FaceScan'
 
 /**
  * SGRH-130: the models load one after another, with a paint between them, and
@@ -163,6 +163,21 @@ describe('loadFaceModels with the face worker', () => {
 
     expect(detectors.inWorker).toBe(false)
     expect(mocks.landmarker).toHaveBeenCalled()
+  })
+})
+
+describe('preloadFaceScanInBackground', () => {
+  it('does nothing without a worker, so the page never freezes early', async () => {
+    expect(preloadFaceScanInBackground(true)).toBe(false)
+    await Promise.resolve()
+    expect(mocks.landmarker).not.toHaveBeenCalled()
+  })
+
+  it('starts loading in the worker when there is one', async () => {
+    const call = vi.fn().mockResolvedValue(null)
+    mocks.worker = { call }
+    expect(preloadFaceScanInBackground(true)).toBe(true)
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith({ type: 'face:load' }))
   })
 })
 

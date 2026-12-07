@@ -20,8 +20,10 @@ const PAYLOAD = { iv: 'iv', data: 'cifrado' }
 // La camara real (MediaPipe, modelos, getUserMedia) no existe en jsdom: el
 // doble expone un boton por cada desenlace que FaceScan le informa al padre.
 const mockPreload = vi.hoisted(() => vi.fn())
+const mockBackground = vi.hoisted(() => vi.fn(() => false))
 vi.mock('@/modules/attendance/components/kiosk/face/FaceScan', () => ({
   preloadFaceScan: mockPreload,
+  preloadFaceScanInBackground: mockBackground,
   FaceScan: (props: {
     enrollment?: boolean
     onEmbedding: (p: typeof PAYLOAD) => Promise<void>
@@ -125,9 +127,10 @@ describe('<EmployeeFaceSection />', () => {
   describe('precarga', () => {
     // SGRH-130: bajar los modelos al abrir la pestaña chocaba con el clic en
     // «Capturar rostro» en equipos débiles. Ahora se bajan al abrir la guía.
-    it('no baja nada solo por abrir la pestaña', async () => {
+    it('al abrir la pestaña solo intenta la carga en segundo plano (worker)', async () => {
       renderSection(SIN_REGISTRO)
-      await new Promise((r) => setTimeout(r, 700))
+      await waitFor(() => expect(mockBackground).toHaveBeenCalledWith(true))
+      // Sin worker no arranca nada hasta la guía: no se traba la página.
       expect(mockPreload).not.toHaveBeenCalled()
     })
 
@@ -135,6 +138,7 @@ describe('<EmployeeFaceSection />', () => {
       renderSection(SIN_REGISTRO, { contrato: false })
       await new Promise((r) => setTimeout(r, 700))
       expect(mockPreload).not.toHaveBeenCalled()
+      expect(mockBackground).not.toHaveBeenCalled()
     })
   })
 

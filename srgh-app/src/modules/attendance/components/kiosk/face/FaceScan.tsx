@@ -108,6 +108,19 @@ export function preloadFaceScan(enrollment = false): void {
 }
 
 /**
+ * Starts loading early only when the models will load in the worker
+ * (SGRH-130): there the page keeps responding, so the wait can start before
+ * anybody asks for the camera. Without a worker, loading early would freeze
+ * the page, so it does nothing and the caller waits for a clear intent.
+ * Returns whether it started.
+ */
+export function preloadFaceScanInBackground(enrollment = false): boolean {
+  if (!getFaceWorker()) return false
+  preloadFaceScan(enrollment)
+  return true
+}
+
+/**
  * Loads the models one after another, yielding to the browser between them
  * (SGRH-130). Loading them in parallel stacked their first inferences (one
  * to three seconds each, see warmUp.ts) into a single long freeze on weak
