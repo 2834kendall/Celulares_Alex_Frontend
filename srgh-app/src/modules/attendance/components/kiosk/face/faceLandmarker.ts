@@ -1,5 +1,7 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision'
+import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
+import { createVisionFileset } from './visionFileset'
 import { blankCanvas, warmUp } from './warmUp'
 
 /**
@@ -13,7 +15,6 @@ import { blankCanvas, warmUp } from './warmUp'
  * (antispoof.ts).
  */
 
-const WASM_PATH = `${FACE_MODELS_BASE}/mediapipe-wasm`
 const MODEL_PATH = `${FACE_MODELS_BASE}/face_landmarker.task`
 
 /**
@@ -54,22 +55,37 @@ export function getFaceLandmarker(maxFaces = 1): Promise<FaceLandmarker> {
       // APIs que solo existen en el navegador, y el arbol del kiosco tambien
       // se evalua en el servidor al renderizar. Con el import arriba, /kiosco
       // reventaba en el SSR antes de montar nada.
-      const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
-      const fileset = await FilesetResolver.forVisionTasks(WASM_PATH)
+      const { FaceLandmarker } = await import('@mediapipe/tasks-vision')
+      // SGRH-130: runtime and model come from the model cache when it is on,
+      // so they are downloaded once per version instead of on every visit.
+      const vision = await createVisionFileset()
+      const model = MODEL_CACHE_ENABLED ? await loadModelBytes(MODEL_PATH).catch(() => null) : null
       const create = (delegate: 'GPU' | 'CPU') =>
-        FaceLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+        FaceLandmarker.createFromOptions(vision.fileset, {
+          // A copy per attempt: the CPU retry must not get a buffer the first
+          // attempt already consumed.
+          baseOptions: model
+            ? { modelAssetBuffer: model.slice(), delegate }
+            : { modelAssetPath: MODEL_PATH, delegate },
           runningMode: 'VIDEO',
           numFaces: maxFaces,
           outputFaceBlendshapes: false,
         })
       let detector: FaceLandmarker
       try {
-        detector = await create('GPU')
-      } catch {
-        // Some devices block hardware acceleration. Keep the same model and
-        // capture policy, using MediaPipe's WASM CPU delegate instead.
-        detector = await create('CPU')
+        try {
+          detector = await create('GPU')
+        } catch {
+          // Some devices block hardware acceleration. Keep the same model and
+          // capture policy, using MediaPipe's WASM CPU delegate instead.
+          detector = await create('CPU')
+        }
+      } catch (err) {
+        // Stored bytes the runtime refused must not fail every later visit.
+        await Promise.all([vision.evict(), model ? evictModel(MODEL_PATH) : null])
+        throw err
+      } finally {
+        vision.release()
       }
       // Ver warmUp.ts: el primer detectForVideo compila y bloquea segundos.
       // Timestamp 1: el loop despues usa performance.now(), siempre mayor.

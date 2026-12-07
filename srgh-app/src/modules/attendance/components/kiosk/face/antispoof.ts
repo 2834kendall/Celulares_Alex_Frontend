@@ -1,3 +1,4 @@
+import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
 import { warmUp } from './warmUp'
 
@@ -44,6 +45,8 @@ import { warmUp } from './warmUp'
 const MODEL_URL = `${FACE_MODELS_BASE}/antispoof/minifasnet_v2.onnx`
 // Con barra final: onnxruntime-web concatena el nombre del .wasm tal cual.
 const WASM_PATH = `${FACE_MODELS_BASE}/ort/`
+/** The only runtime build copied to /public (see getOrt). */
+const WASM_BINARY_URL = `${WASM_PATH}ort-wasm-simd-threaded.wasm`
 
 /** Lado (px) de la entrada del modelo. */
 export const ANTISPOOF_INPUT = 80
@@ -219,7 +222,7 @@ let sessionPromise: Promise<Session> | null = null
 function getOrt(): Promise<OrtModule> {
   if (!ortPromise) {
     ortPromise = import('onnxruntime-web/wasm')
-      .then((ort) => {
+      .then(async (ort) => {
         // Los .wasm se sirven desde /public/models/ort, no desde un CDN: el
         // kiosco no puede depender de internet en runtime. Van bajo models/
         // porque esa ruta ya esta exenta del guard de sesion (ver proxy.ts).
@@ -228,6 +231,13 @@ function getOrt(): Promise<OrtModule> {
         // de origen cruzado (COOP/COEP), cabeceras que este kiosco no sirve.
         // Con un modelo de 1.7 MB la inferencia toma ~10-25 ms igual.
         ort.env.wasm.numThreads = 1
+        // SGRH-130: the 15 MB runtime comes from the model cache, so it is
+        // downloaded once per version. The .mjs loader still comes from
+        // wasmPaths. Without the cache, onnxruntime fetches it as before.
+        if (MODEL_CACHE_ENABLED) {
+          const binary = await loadModelBytes(WASM_BINARY_URL).catch(() => null)
+          if (binary) ort.env.wasm.wasmBinary = binary
+        }
         return ort
       })
       .catch((err) => {
@@ -242,7 +252,18 @@ function getSession(): Promise<Session> {
   if (!sessionPromise) {
     sessionPromise = getOrt()
       .then(async (ort) => {
-        const session = await ort.InferenceSession.create(MODEL_URL)
+        const model = MODEL_CACHE_ENABLED ? await loadModelBytes(MODEL_URL).catch(() => null) : null
+        let session: Session
+        try {
+          session = model
+            ? await ort.InferenceSession.create(model)
+            : await ort.InferenceSession.create(MODEL_URL)
+        } catch (err) {
+          // Stored bytes the runtime refused must not fail every later visit.
+          if (MODEL_CACHE_ENABLED)
+            await Promise.all([evictModel(MODEL_URL), evictModel(WASM_BINARY_URL)])
+          throw err
+        }
         // Ver warmUp.ts: la primera corrida prepara el motor y trababa el
         // video durante la prueba de vida.
         await warmUp(() =>

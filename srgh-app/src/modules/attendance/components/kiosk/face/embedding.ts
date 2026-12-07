@@ -1,4 +1,5 @@
 import { FACE_EMBEDDING_DIM, FACE_INPUT_SIZE } from '@/modules/attendance/lib/face/model'
+import { evictModel, loadModelBytes, MODEL_CACHE_ENABLED } from './modelCache'
 import { FACE_MODELS_BASE } from './modelPaths'
 import { computeTestEmbedding } from './testEmbedding'
 import { blankCanvas, warmUp } from './warmUp'
@@ -25,6 +26,46 @@ import { blankCanvas, warmUp } from './warmUp'
  */
 
 const MODEL_URL = `${FACE_MODELS_BASE}/face-api`
+const MANIFEST_URL = `${MODEL_URL}/face_recognition_model-weights_manifest.json`
+
+type Faceapi = typeof import('@vladmandic/face-api')
+
+interface WeightsGroup {
+  paths: string[]
+  weights: Parameters<Faceapi['tf']['io']['decodeWeights']>[1]
+}
+
+/**
+ * Loads the recognition weights from the model cache (SGRH-130). Same files
+ * and same decoding as `loadFromUri` (which fetches the manifest and the .bin
+ * and runs them through tf.io.decodeWeights); only the bytes come from the
+ * cache, so the 6.4 MB file is downloaded once per version.
+ */
+async function loadWeightsFromCache(faceapi: Faceapi): Promise<void> {
+  const manifest = JSON.parse(
+    new TextDecoder().decode(await loadModelBytes(MANIFEST_URL))
+  ) as WeightsGroup[]
+  const urls = manifest.flatMap((group) => group.paths.map((path) => `${MODEL_URL}/${path}`))
+  const parts = await Promise.all(urls.map((url) => loadModelBytes(url)))
+
+  const weights = new Uint8Array(parts.reduce((size, part) => size + part.byteLength, 0))
+  let offset = 0
+  for (const part of parts) {
+    weights.set(part, offset)
+    offset += part.byteLength
+  }
+
+  try {
+    const map = faceapi.tf.io.decodeWeights(
+      weights.buffer,
+      manifest.flatMap((group) => group.weights)
+    )
+    faceapi.nets.faceRecognitionNet.loadFromWeightMap(map)
+  } catch (err) {
+    await Promise.all([MANIFEST_URL, ...urls].map((url) => evictModel(url)))
+    throw err
+  }
+}
 const TEST_MODE = process.env.NEXT_PUBLIC_FACE_TEST_MODE === 'true'
 
 let modelLoadPromise: Promise<void> | null = null
@@ -51,7 +92,14 @@ function loadModel(): Promise<void> {
   if (!modelLoadPromise) {
     modelLoadPromise = getFaceapi()
       .then(async (faceapi) => {
-        await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        if (MODEL_CACHE_ENABLED) {
+          // Any trouble with the cached path falls back to the usual loading.
+          await loadWeightsFromCache(faceapi).catch(() =>
+            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+          )
+        } else {
+          await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        }
         // Ver warmUp.ts: la primera pasada de TensorFlow.js compila sus
         // shaders; sin esto, "Procesando…" tardaba segundos al terminar.
         await warmUp(() => faceapi.computeFaceDescriptor(blankCanvas(FACE_INPUT_SIZE)))
