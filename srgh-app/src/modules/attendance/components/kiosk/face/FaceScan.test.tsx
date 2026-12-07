@@ -429,6 +429,15 @@ describe('FaceScan continuity', () => {
     await waitFor(() => expect(queryByRole('status')).not.toBeInTheDocument())
     expect(await findByText('Preparando el reconocimiento…')).toBeInTheDocument()
   })
+  it('once the camera answers, says the wait is the recognition, not the camera', async () => {
+    mocks.getHands.mockReturnValue(new Promise(() => {}))
+    const { findByRole } = render(
+      <FaceScan enrollment onEmbedding={vi.fn()} onUnavailable={vi.fn()} />
+    )
+    const status = await findByRole('status')
+    await waitFor(() => expect(status).toHaveTextContent('Preparando el reconocimiento facial…'))
+    expect(status).not.toHaveTextContent('Preparando la cámara…')
+  })
   it('does not enroll with dark glasses on, and resumes once they come off', async () => {
     mocks.dark = true
     const { onEmbedding, findByText } = await mount(true)

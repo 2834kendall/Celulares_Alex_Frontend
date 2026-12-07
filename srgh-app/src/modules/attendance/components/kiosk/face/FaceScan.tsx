@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2 } from 'lucide-react'
+import { Camera, CheckCircle2, ScanFace } from 'lucide-react'
 import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton'
 import { encryptFacePayload, type EncryptedVector } from '@/modules/attendance/lib/face/faceCrypto'
 import {
@@ -136,10 +136,17 @@ export async function loadFaceModels(enrollment: boolean): Promise<FaceDetectors
       if (enrollment) await worker.call({ type: 'hand:load' })
       // The two preloads fall back to the page on their own; if they had to,
       // the worker is gone and the detectors must come from the page too.
-      if (getFaceWorker() === worker) return workerDetectors(worker, enrollment)
-    } catch {
+      if (getFaceWorker() === worker) {
+        if (DEBUG) console.info('[kiosk] models in the worker')
+        return workerDetectors(worker, enrollment)
+      }
+      if (DEBUG) console.info('[kiosk] worker dropped while loading: models on the page')
+    } catch (err) {
+      if (DEBUG) console.info('[kiosk] worker failed, models on the page:', String(err))
       abandonFaceWorker()
     }
+  } else if (DEBUG) {
+    console.info('[kiosk] no worker in this browser: models on the page')
   }
 
   const landmarker = await getFaceLandmarker(FACE_LIMIT)
@@ -357,6 +364,9 @@ export function FaceScan({
   const [hint, setHint] = useState<string | null>(null)
   const [debug, setDebug] = useState<DebugInfo | null>(null)
   const [cameraReady, setCameraReady] = useState(false)
+  // The camera usually answers long before the models are ready: past that
+  // point the wait is the recognition, not the camera (SGRH-130).
+  const [cameraOn, setCameraOn] = useState(false)
   const [livenessSamples, setLivenessSamples] = useState(0)
   const [captureProgress, setCaptureProgress] = useState(0)
   const [crowded, setCrowded] = useState(false)
@@ -444,6 +454,7 @@ export function FaceScan({
       }
 
       streamRef.current = stream
+      setCameraOn(true)
       const video = videoRef.current
       if (!video) {
         stopCamera()
@@ -1031,13 +1042,25 @@ export function FaceScan({
             sistema (Skeleton) en vez de un recuadro negro. El video sigue
             montado debajo porque el stream se le asigna por ref. */}
         {!cameraReady && (
-          <SkeletonRegion label="Preparando la cámara…" className="absolute inset-0 space-y-0">
+          <SkeletonRegion
+            label={cameraOn ? 'Preparando el reconocimiento facial…' : 'Preparando la cámara…'}
+            className="absolute inset-0 space-y-0"
+          >
             <Skeleton className="h-full w-full" rounded="rounded-3xl" />
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-500">
-              <Camera className="h-8 w-8" aria-hidden="true" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-slate-500">
+              {cameraOn ? (
+                <ScanFace className="h-8 w-8" aria-hidden="true" />
+              ) : (
+                <Camera className="h-8 w-8" aria-hidden="true" />
+              )}
               <span className="text-sm font-medium" aria-hidden="true">
-                Preparando la cámara…
+                {cameraOn ? 'Preparando el reconocimiento facial…' : 'Preparando la cámara…'}
               </span>
+              {cameraOn && (
+                <span className="text-xs text-pretty" aria-hidden="true">
+                  La primera vez en este equipo puede tardar un poco más.
+                </span>
+              )}
             </div>
           </SkeletonRegion>
         )}
