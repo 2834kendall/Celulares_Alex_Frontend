@@ -81,12 +81,15 @@ sin esperar a que expire el JWT.
 
 ## Dónde se consume en Next
 
-| archivo                          | uso                                                                                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/supabase/server.ts`         | cliente de sesión para Server Components y Actions (RLS activa)                                                                                                        |
-| `lib/supabase/client.ts`         | cliente de navegador                                                                                                                                                   |
-| `lib/supabase/admin.ts`          | `createAdminClient`, con la secret key; se salta la RLS                                                                                                                |
-| `lib/supabase/proxy.ts`          | refresco de sesión y validación contra `sgrh_sesion_vigente()`, limpiando cookies localmente si la sesión fue revocada                                                 |
-| `lib/auth/session-active.ts`     | `isSessionActive()` y `getActiveSessionClaims()` memoizados con `React.cache` por request                                                                              |
-| `lib/auth/require-permission.ts` | guard; valida claims y sesión activa (`getActiveSessionClaims()`), memoizado por request con `React.cache`                                                             |
-| `hooks/usePermisos.ts`           | permisos del token para la UI                                                                                                                                          |
+Toda interacción con Supabase Auth corre en el servidor; no existe `createBrowserClient` en la
+app y los permisos llegan a la UI como props desde Server Components. Gracias a eso las cookies de
+sesión (`sb-*-auth-token*`) se emiten con `HttpOnly`, `SameSite=Lax` y `Secure` en producción.
+
+| archivo                          | uso                                                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `lib/supabase/server.ts`         | cliente de sesión para Server Components, Server Actions y Route Handlers (RLS activa)                                      |
+| `lib/supabase/cookieOptions.ts`  | opciones compartidas de la cookie de sesión (`httpOnly: true`, `sameSite: 'lax'`, `secure` en producción, `maxAge` acotado) |
+| `lib/supabase/admin.ts`          | `createAdminClient`, con la secret key; se salta la RLS                                                                     |
+| `lib/supabase/proxy.ts`          | refresco de sesión y validación contra `sgrh_sesion_vigente()`, limpiando cookies localmente si la sesión fue revocada      |
+| `lib/auth/session-active.ts`     | `isSessionActive()` y `getActiveSessionClaims()` memoizados con `React.cache` por request                                   |
+| `lib/auth/require-permission.ts` | guard; valida claims y sesión activa (`getActiveSessionClaims()`), memoizado por request con `React.cache`                  |

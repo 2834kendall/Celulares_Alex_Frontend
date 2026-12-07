@@ -1,15 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_COOKIE_MAX_AGE_SECONDS, sessionCookieOptions } from './cookieOptions'
 
-vi.mock('@supabase/ssr', () => ({ createBrowserClient: vi.fn(() => ({ fake: true })) }))
-vi.mock('@/lib/env', () => ({
-  env: {
-    NEXT_PUBLIC_SUPABASE_URL: 'https://proyecto.supabase.co',
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_xxx',
-  },
-}))
-
 describe('sessionCookieOptions', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
   it('capa la vida de la cookie muy por debajo del default de la libreria', () => {
     // @supabase/ssr no fija maxAge, asi que la cookie `sb-*` termina viviendo
     // del orden de 400 dias. Lo que se afirma no es el numero exacto —ese se
@@ -22,12 +19,10 @@ describe('sessionCookieOptions', () => {
     expect(sessionCookieOptions.maxAge).toBe(SESSION_COOKIE_MAX_AGE_SECONDS)
   })
 
-  it('NO marca la cookie httpOnly, porque el cliente de navegador la lee', () => {
-    // createBrowserClient tiene que leer esta cookie desde JavaScript.
-    // Marcarla httpOnly la rompe en silencio: el servidor sigue andando y el
-    // navegador deja de ver la sesion. Si alguien la agrega "por seguridad",
-    // que se entere aca y no en produccion.
-    expect(sessionCookieOptions).not.toHaveProperty('httpOnly')
+  it('marca la cookie httpOnly para impedir lectura desde JavaScript', () => {
+    // Sin createBrowserClient en la app, la sesion vive exclusivamente en el
+    // servidor y la cookie no debe ser legible via document.cookie.
+    expect(sessionCookieOptions.httpOnly).toBe(true)
   })
 
   it('mantiene sameSite lax y alcance de todo el sitio', () => {
@@ -35,19 +30,15 @@ describe('sessionCookieOptions', () => {
     expect(sessionCookieOptions.path).toBe('/')
   })
 
-  it('el cliente de navegador las recibe de verdad', async () => {
-    // client.ts era el unico de los tres sin objeto de opciones: habia que
-    // crearlo. Si una refactorizacion lo vuelve a dejar con dos argumentos,
-    // la cookie del navegador se crea con el default y nadie lo nota.
-    const { createBrowserClient } = await import('@supabase/ssr')
-    const { createClient } = await import('./client')
+  it('activa secure solo en produccion', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.resetModules()
+    const prod = await import('./cookieOptions')
+    expect(prod.sessionCookieOptions.secure).toBe(true)
 
-    createClient()
-
-    expect(createBrowserClient).toHaveBeenCalledWith(
-      'https://proyecto.supabase.co',
-      'sb_publishable_xxx',
-      { cookieOptions: sessionCookieOptions }
-    )
+    vi.stubEnv('NODE_ENV', 'test')
+    vi.resetModules()
+    const nonProd = await import('./cookieOptions')
+    expect(nonProd.sessionCookieOptions.secure).toBe(false)
   })
 })

@@ -74,7 +74,6 @@ export default defineConfig({
         'src/lib/permissions/**/*.ts',
         'src/lib/storage/**/*.ts',
         'src/lib/crypto/**/*.ts',
-        'src/hooks/usePermisos.ts',
         'src/components/layout/Sidebar.tsx',
       ],
       exclude: ['**/*.test.*', '**/*.d.ts'],
