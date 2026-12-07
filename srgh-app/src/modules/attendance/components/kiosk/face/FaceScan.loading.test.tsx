@@ -206,6 +206,24 @@ describe('FaceScan models deadline', () => {
     expect(mocks.reloadIfVersionGone).not.toHaveBeenCalled()
   })
 
+  it('plays the video only once the models are ready', async () => {
+    let finish!: (value: unknown) => void
+    mocks.landmarker.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const play = vi.mocked(HTMLMediaElement.prototype.play)
+    render(<FaceScan onEmbedding={vi.fn()} onUnavailable={vi.fn()} />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(play).not.toHaveBeenCalled()
+
+    finish(DETECTOR)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps reporting a load error as before', async () => {
     mocks.landmarker.mockRejectedValue(new Error('WebGL blocked'))
     const onUnavailable = vi.fn()

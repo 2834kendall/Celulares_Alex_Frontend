@@ -207,6 +207,7 @@ type OrtModule = typeof import('onnxruntime-web/wasm')
 type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>
 
 let ortPromise: Promise<OrtModule> | null = null
+let scratch: HTMLCanvasElement | null = null
 let sessionPromise: Promise<Session> | null = null
 
 /**
@@ -338,7 +339,10 @@ export async function scoreRealness(
   const rect = antispoofCropBox(bbox, frameWidth, frameHeight)
   if (!rect || rect.width <= 0 || rect.height <= 0) return null
 
-  const canvas = document.createElement('canvas')
+  // One canvas for every sample instead of a new one each time (SGRH-130):
+  // it is drawn and read before this function first awaits.
+  scratch ??= document.createElement('canvas')
+  const canvas = scratch
   canvas.width = ANTISPOOF_INPUT
   canvas.height = ANTISPOOF_INPUT
   const ctx = canvas.getContext('2d', { willReadFrequently: true })

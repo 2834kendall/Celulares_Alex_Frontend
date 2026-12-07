@@ -188,6 +188,17 @@ function withModelsDeadline(models: Promise<FaceDetectors>): {
   return { promise: Promise.race([models, deadline]).finally(cancel), cancel }
 }
 
+/** Debug only: the GPU the browser reports, to spot software rendering. */
+function webglRenderer(): string | null {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const info = gl?.getExtension('WEBGL_debug_renderer_info')
+    return info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : null
+  } catch {
+    return null
+  }
+}
+
 let longTasksWatched = false
 
 /** Debug only: logs the main-thread blocks the models cause. */
@@ -461,14 +472,15 @@ export function FaceScan({
         return
       }
       video.srcObject = stream
-      try {
-        await video.play()
-      } catch {
-        // El autoplay puede rechazarse si el tab pierde foco: el loop de
-        // deteccion simplemente no vera frames hasta que vuelva.
+      if (DEBUG) {
+        const settings = stream.getVideoTracks()[0]?.getSettings?.()
+        console.info('[kiosk] device', {
+          cores: navigator.hardwareConcurrency,
+          memoryGb: (navigator as { deviceMemory?: number }).deviceMemory,
+          camera: settings ? `${settings.width}x${settings.height}@${settings.frameRate}` : null,
+          webgl: webglRenderer(),
+        })
       }
-
-      if (cancelled) return
 
       let detectors: FaceDetectors
       try {
@@ -492,6 +504,17 @@ export function FaceScan({
         }
         fail('No se pudieron cargar los modelos de reconocimiento.', 'camara')
         return
+      }
+
+      if (cancelled) return
+      // The video plays only now (SGRH-130): it sits behind the skeleton until
+      // the models are ready anyway, and decoding it meanwhile took processor
+      // time from their preparation on weak devices.
+      try {
+        await video.play()
+      } catch {
+        // El autoplay puede rechazarse si el tab pierde foco: el loop de
+        // deteccion simplemente no vera frames hasta que vuelva.
       }
 
       if (cancelled) return
