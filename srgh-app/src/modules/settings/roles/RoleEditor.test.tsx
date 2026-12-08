@@ -56,6 +56,7 @@ const supervisor: RoleSummary = {
   descripcion: 'Encargado de piso',
   sistema: false,
   asignable: true,
+  inactividadMin: 45,
   permisos: ['EMPLEADOS_READ', 'HORARIOS_READ'],
   usuarios: 4,
 }
@@ -73,6 +74,7 @@ function data(over: Partial<RolesSettings> = {}): RolesSettings {
 const inicial = (role: RoleSummary): RoleInput => ({
   nombre: role.nombre,
   descripcion: role.descripcion ?? '',
+  inactividadMin: role.inactividadMin ?? 120,
   permisos: role.permisos,
 })
 
@@ -84,7 +86,10 @@ function setup(props: Partial<React.ComponentProps<typeof RoleEditor>> = {}) {
         data={props.data ?? data()}
         role={role}
         initial={
-          props.initial ?? (role ? inicial(role) : { nombre: '', descripcion: '', permisos: [] })
+          props.initial ??
+          (role
+            ? inicial(role)
+            : { nombre: '', descripcion: '', inactividadMin: 120, permisos: [] })
         }
       />
     </UnsavedChangesProvider>
@@ -132,15 +137,17 @@ describe('RoleEditor', () => {
     expect(box('Ver mi horario')).toBeEnabled()
   })
 
-  it('guarda los permisos marcados y vuelve al listado', async () => {
+  it('guarda los permisos marcados y el tiempo de inactividad elegido y vuelve al listado', async () => {
     vi.mocked(saveRole).mockResolvedValue({ ok: true, data: 40 })
     setup()
     await userEvent.click(box('Ver nómina'))
+    await userEvent.click(screen.getByRole('button', { name: '2 h' }))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() =>
       expect(saveRole).toHaveBeenCalledWith(40, {
         nombre: 'Supervisor de Tienda',
         descripcion: 'Encargado de piso',
+        inactividadMin: 120,
         permisos: ['EMPLEADOS_READ', 'HORARIOS_READ', 'NOMINA_READ'],
       })
     )
@@ -176,11 +183,52 @@ describe('RoleEditor', () => {
     expect(push).toHaveBeenCalledWith('/settings/roles')
   })
 
-  it('el rol del kiosco se ve en solo lectura', () => {
-    const kiosco = { ...supervisor, id: 13, nombre: 'Kiosco', sistema: true, asignable: false }
+  it('el rol del kiosco se ve en solo lectura y muestra «Sin límite (dispositivo permanente)»', () => {
+    const kiosco = {
+      ...supervisor,
+      id: 13,
+      nombre: 'Kiosco',
+      sistema: true,
+      asignable: false,
+      inactividadMin: null,
+    }
     setup({ role: kiosco, data: data({ propios: [], sistema: [kiosco] }) })
     expect(box('Ver empleados')).toBeDisabled()
+    expect(screen.getByText('Sin límite (dispositivo permanente)')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Eliminar rol' })).not.toBeInTheDocument()
+  })
+
+  it('valida el tiempo de inactividad (vacío, decimal y fuera de rango 15..1440) y expone aria-pressed en presets', async () => {
+    setup()
+    const input = screen.getByLabelText('Cierre de sesión por inactividad')
+    expect(screen.getByRole('button', { name: '45 min' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '2 h' })).toHaveAttribute('aria-pressed', 'false')
+
+    // Vacío (NaN)
+    await userEvent.clear(input)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText(/indicá el tiempo de inactividad/i)).toBeInTheDocument()
+    expect(saveRole).not.toHaveBeenCalled()
+
+    // Menor al mínimo (14)
+    await userEvent.type(input, '14')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText(/mínimo permitido es 15/i)).toBeInTheDocument()
+    expect(saveRole).not.toHaveBeenCalled()
+
+    // Mayor al máximo (1441)
+    await userEvent.clear(input)
+    await userEvent.type(input, '1441')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText(/máximo permitido es 1440/i)).toBeInTheDocument()
+    expect(saveRole).not.toHaveBeenCalled()
+
+    // Decimal (45.5)
+    await userEvent.clear(input)
+    await userEvent.type(input, '45.5')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText(/número entero/i)).toBeInTheDocument()
+    expect(saveRole).not.toHaveBeenCalled()
   })
 })

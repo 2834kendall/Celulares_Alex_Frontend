@@ -4,12 +4,18 @@ import userEvent from '@testing-library/user-event'
 import { RolesPanel } from './RolesPanel'
 import type { RoleSummary, RolesSettings } from './types'
 
-const rol = (id: number, nombre: string, sistema: boolean): RoleSummary => ({
+const rol = (
+  id: number,
+  nombre: string,
+  sistema: boolean,
+  inactividadMin: number | null = 45
+): RoleSummary => ({
   id,
   nombre,
   descripcion: null,
   sistema,
   asignable: true,
+  inactividadMin,
   permisos: [],
   usuarios: 0,
 })
@@ -17,12 +23,12 @@ const rol = (id: number, nombre: string, sistema: boolean): RoleSummary => ({
 const data: RolesSettings = {
   // Todos los roles son de la empresa (las copias de las plantillas incluidas).
   propios: [
-    rol(1, 'Administrador de Empresa', false),
-    rol(9, 'Auditor Interno', false),
-    rol(40, 'Supervisor de Tienda', false),
+    rol(1, 'Administrador de Empresa', false, 45),
+    rol(9, 'Auditor Interno', false, 120),
+    rol(40, 'Supervisor de Tienda', false, 90),
   ],
   // El único sin empresa que llega a la pantalla: el del kiosco.
-  sistema: [{ ...rol(13, 'Kiosco de asistencia', true), asignable: false }],
+  sistema: [{ ...rol(13, 'Kiosco de asistencia', true, null), asignable: false }],
   actorRolId: 1,
   actorPermisos: [],
 }
@@ -57,11 +63,19 @@ describe('RolesPanel', () => {
     )
     const kiosco = screen.getByText('Kiosco de asistencia').closest('li') as HTMLElement
     expect(within(kiosco).getByText('No asignable')).toBeInTheDocument()
+    expect(within(kiosco).getByText('Sin límite')).toBeInTheDocument()
     expect(within(kiosco).getByRole('link', { name: 'Ver permisos' })).toHaveAttribute(
       'href',
       '/settings/roles/13'
     )
     expect(within(kiosco).queryByRole('link', { name: /Duplicar/ })).not.toBeInTheDocument()
+
+    const admin = screen.getByText('Administrador de Empresa').closest('li') as HTMLElement
+    expect(within(admin).getByText('45 min')).toBeInTheDocument()
+    const auditor = screen.getByText('Auditor Interno').closest('li') as HTMLElement
+    expect(within(auditor).getByText('2 h')).toBeInTheDocument()
+    const supervisor = screen.getByText('Supervisor de Tienda').closest('li') as HTMLElement
+    expect(within(supervisor).getByText('1 h 30 min')).toBeInTheDocument()
   })
 
   it('no hay filtro por sucursal: los roles valen para toda la empresa', () => {

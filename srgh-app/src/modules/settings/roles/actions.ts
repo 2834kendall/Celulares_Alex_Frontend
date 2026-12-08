@@ -25,6 +25,7 @@ interface RoleRow {
   rol_descripcion: string | null
   rol_activo: boolean
   rol_empresa_id: number | null
+  rol_inactividad_min: number | null
 }
 
 function refresh() {
@@ -49,7 +50,9 @@ export async function getRolesSettings(): Promise<RoleResult<RolesSettings>> {
   const [roles, asignaciones] = await Promise.all([
     admin
       .from('sgrh_cat_roles')
-      .select('rol_id, rol_codigo, rol_nombre, rol_descripcion, rol_activo, rol_empresa_id')
+      .select(
+        'rol_id, rol_codigo, rol_nombre, rol_descripcion, rol_activo, rol_empresa_id, rol_inactividad_min'
+      )
       .or(`rol_empresa_id.is.null,rol_empresa_id.eq.${empresa}`)
       .order('rol_nombre')
       .returns<RoleRow[]>(),
@@ -109,6 +112,7 @@ export async function getRolesSettings(): Promise<RoleResult<RolesSettings>> {
     descripcion: r.rol_descripcion,
     sistema: r.rol_empresa_id === null,
     asignable: r.rol_activo,
+    inactividadMin: r.rol_inactividad_min ?? null,
     permisos: [...(permisosPorRol.get(r.rol_id) ?? [])],
     usuarios: usuariosPorRol.get(r.rol_id)?.size ?? 0,
   })
@@ -138,6 +142,7 @@ export async function saveRole(id: number | null, input: RoleInput): Promise<Rol
     p_nombre: parsed.data.nombre,
     p_descripcion: parsed.data.descripcion || null,
     p_permisos: sortPermissions(parsed.data.permisos),
+    p_inactividad_min: parsed.data.inactividadMin,
   })
   if (error)
     return {

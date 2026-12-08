@@ -5,6 +5,7 @@ import { requireSettingsSection } from '@/modules/settings/lib/requireSection'
 import { getRolesSettings } from '@/modules/settings/roles/actions'
 import { RoleEditor } from '@/modules/settings/roles/RoleEditor'
 import { sortPermissions } from '@/modules/settings/roles/permissions'
+import { INACTIVIDAD_DEFAULT } from '@/modules/settings/roles/types'
 
 /** Editar un rol de la empresa, o ver (solo lectura) el del kiosco. */
 export default async function RolePage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,6 +32,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
       initial={{
         nombre: role.nombre,
         descripcion: role.descripcion ?? '',
+        inactividadMin: role.inactividadMin ?? INACTIVIDAD_DEFAULT,
         permisos: sortPermissions(role.permisos),
       }}
     />

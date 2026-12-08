@@ -15,6 +15,7 @@ const ROLES = [
     rol_descripcion: null,
     rol_activo: true,
     rol_empresa_id: null,
+    rol_inactividad_min: 45,
   },
   {
     rol_id: 7,
@@ -23,6 +24,7 @@ const ROLES = [
     rol_descripcion: null,
     rol_activo: false,
     rol_empresa_id: null,
+    rol_inactividad_min: 120,
   },
   // El del kiosco: sin empresa, inactivo, pero se lista (por su permiso).
   {
@@ -32,6 +34,7 @@ const ROLES = [
     rol_descripcion: null,
     rol_activo: false,
     rol_empresa_id: null,
+    rol_inactividad_min: null,
   },
   // La copia de «Administrador» de la empresa 1.
   {
@@ -41,6 +44,7 @@ const ROLES = [
     rol_descripcion: null,
     rol_activo: true,
     rol_empresa_id: 1,
+    rol_inactividad_min: 45,
   },
   {
     rol_id: 40,
@@ -49,6 +53,7 @@ const ROLES = [
     rol_descripcion: 'Piso',
     rol_activo: true,
     rol_empresa_id: 1,
+    rol_inactividad_min: 120,
   },
   {
     rol_id: 41,
@@ -57,6 +62,7 @@ const ROLES = [
     rol_descripcion: null,
     rol_activo: false,
     rol_empresa_id: 1,
+    rol_inactividad_min: 120,
   },
 ]
 
@@ -180,8 +186,22 @@ describe('getRolesSettings', () => {
 
 describe('saveRole', () => {
   it('valida antes de pedir acceso de administrador', async () => {
-    const r = await saveRole(null, { nombre: 'X', descripcion: '', permisos: [] })
+    const r = await saveRole(null, {
+      nombre: 'X',
+      descripcion: '',
+      inactividadMin: 60,
+      permisos: [],
+    })
     expect(r.ok).toBe(false)
+    expect(rolesAdmin).not.toHaveBeenCalled()
+
+    const fueraRango = await saveRole(null, {
+      nombre: 'Cajero',
+      descripcion: '',
+      inactividadMin: 10,
+      permisos: [],
+    })
+    expect(fueraRango.ok).toBe(false)
     expect(rolesAdmin).not.toHaveBeenCalled()
   })
 
@@ -189,16 +209,18 @@ describe('saveRole', () => {
     const r = await saveRole(null, {
       nombre: 'Tablet',
       descripcion: '',
+      inactividadMin: 60,
       permisos: ['ASISTENCIA_KIOSCO'],
     })
     expect(r).toEqual({ ok: false, error: 'Hay un permiso que no se puede asignar.' })
   })
 
-  it('manda empresa y actor de la sesión, no del formulario, y ordena los permisos', async () => {
+  it('manda empresa y actor de la sesión, no del formulario, ordena permisos y envía inactividad', async () => {
     const admin = setup({ sgrh_save_role: { data: 55, error: null } })
     const r = await saveRole(null, {
       nombre: '  Cajero  ',
       descripcion: '',
+      inactividadMin: 45,
       permisos: ['EMPLEADOS_WRITE', 'EMPLEADOS_READ'],
     })
     expect(r).toEqual({ ok: true, data: 55 })
@@ -209,6 +231,7 @@ describe('saveRole', () => {
       p_nombre: 'Cajero',
       p_descripcion: null,
       p_permisos: ['EMPLEADOS_READ', 'EMPLEADOS_WRITE'],
+      p_inactividad_min: 45,
     })
   })
 
@@ -225,6 +248,7 @@ describe('saveRole', () => {
     const r = await saveRole(1, {
       nombre: 'Admin',
       descripcion: '',
+      inactividadMin: 45,
       permisos: ['NOMINA_READ'],
     })
     expect(r).toEqual({
@@ -235,7 +259,12 @@ describe('saveRole', () => {
 
   it('no filtra errores internos de la base', async () => {
     setup({ sgrh_save_role: { data: null, error: { code: 'XX000', message: 'internal detail' } } })
-    const r = await saveRole(40, { nombre: 'Rol', descripcion: '', permisos: [] })
+    const r = await saveRole(40, {
+      nombre: 'Rol',
+      descripcion: '',
+      inactividadMin: 120,
+      permisos: [],
+    })
     expect(r).toEqual({ ok: false, error: 'No se pudo guardar el rol.' })
   })
 })
