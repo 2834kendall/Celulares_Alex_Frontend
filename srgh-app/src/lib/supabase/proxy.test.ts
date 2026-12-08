@@ -211,6 +211,31 @@ describe('updateSession (proxy)', () => {
     expect(expiredAction.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(resAction.status).toBe(200)
     expect(resAction.headers.get('location')).toBeNull()
+
+    // Server Action sin cookies (!sessionExpired) conserva el 307 a /login
+    // para que el diálogo en pantalla muestre error sin navegar fuera (brands.spec.ts).
+    setupProxyClient({ claims: null })
+    const cookielessAction = new NextRequest('https://app.sgrh.cr/settings/profile', {
+      method: 'POST',
+      headers: { 'next-action': 'action-id-456' },
+    })
+    const resCookieless = await updateSession(cookielessAction)
+    expect(resCookieless.status).toBe(307)
+    expect(new URL(resCookieless.headers.get('location')!).pathname).toBe('/login')
+
+    // Server Action ante fallo transitorio de BD responde 503 sin revocar sesión
+    const transientAction = setupProxyClient({
+      claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
+      rpcResult: { data: null, error: { message: 'timeout' } },
+    })
+    const resTransient = await updateSession(
+      new NextRequest('https://app.sgrh.cr/settings/profile', {
+        method: 'POST',
+        headers: { 'next-action': 'action-id-789' },
+      })
+    )
+    expect(transientAction.signOut).not.toHaveBeenCalled()
+    expect(resTransient.status).toBe(503)
   })
 
   it('si sgrh_sesion_vigente devuelve error o rechaza, bloquea fail-closed con 503 SIN revocar la sesión viva', async () => {
