@@ -116,39 +116,127 @@ describe('updateSession (proxy)', () => {
     expect(resKioskOk.status).toBe(200)
   })
 
-  it('JWT no expirado con sgrh_sesion_vigente = false limpia cookies localmente y redirige a /login', async () => {
+  it('JWT no expirado con sgrh_sesion_vigente = false limpia cookies localmente y redirige a /unauthorized?motivo=expirada', async () => {
     const { rpc, signOut } = setupProxyClient({
       claims: { sub: 'u1', app_metadata: { rol: 'ADMIN', empresa_id: 1 } },
       rpcResult: { data: false, error: null },
     })
 
     const res = await updateSession(
-      makeRequest('/employees', { 'sb-auth-token': 'stale-jwt-cookie' })
+      makeRequest('/employees?tab=usuarios', { 'sb-proj-auth-token': 'stale-jwt-cookie' })
     )
 
     expect(rpc).toHaveBeenCalledWith('sgrh_sesion_vigente')
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(res.status).toBe(307)
-    expect(new URL(res.headers.get('location')!).pathname).toBe('/login')
+    const loc = new URL(res.headers.get('location')!)
+    expect(loc.pathname).toBe('/unauthorized')
+    expect(loc.search).toBe('?motivo=expirada')
     expect(res.cookies.get('sb-auth-token')?.value).toBe('')
   })
 
-  it('si sgrh_sesion_vigente devuelve error o rechaza, limpia cookies y expulsa a /login (fail-closed)', async () => {
+  it('cookie sb-<ref>-auth-token* de este proyecto con getClaims() vacío limpia cookies y manda a /unauthorized?motivo=expirada; ignora PKCE y otros proyectos', async () => {
+    const { rpc, signOut } = setupProxyClient({
+      claims: null,
+    })
+
+    // Cookie de sesión chunked del proyecto (`https://example.supabase.co` -> `sb-example-auth-token`)
+    const resDash = await updateSession(
+      makeRequest('/dashboard', { 'sb-example-auth-token.0': 'expired-jwt-chunk' })
+    )
+    expect(rpc).not.toHaveBeenCalled()
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(resDash.status).toBe(307)
+    const loc = new URL(resDash.headers.get('location')!)
+    expect(loc.pathname).toBe('/unauthorized')
+    expect(loc.search).toBe('?motivo=expirada')
+
+    const resRoot = await updateSession(
+      makeRequest('/', { 'sb-example-auth-token': 'expired-jwt' })
+    )
+    const rootLoc = new URL(resRoot.headers.get('location')!)
+    expect(rootLoc.pathname).toBe('/unauthorized')
+    expect(rootLoc.search).toBe('?motivo=expirada')
+
+    // Cookie PKCE (`-code-verifier`) o de otro proyecto NO disparan «Sesión expirada»
+    vi.clearAllMocks()
+    const pkceClient = setupProxyClient({ claims: null })
+    const resPkce = await updateSession(
+      makeRequest('/dashboard', {
+        'sb-example-auth-token-code-verifier': 'pkce-val',
+        'sb-otro-auth-token': 'other-proj',
+      })
+    )
+    expect(pkceClient.signOut).not.toHaveBeenCalled()
+    expect(new URL(resPkce.headers.get('location')!).pathname).toBe('/login')
+  })
+
+  it('deja pasar /api/auth/heartbeat y /api/auth/expire sin redirigir ni duplicar RPC', async () => {
+    const { getClaims, rpc, signOut } = setupProxyClient({ claims: null })
+
+    const resHeartbeat = await updateSession(makeRequest('/api/auth/heartbeat'))
+    const resExpire = await updateSession(makeRequest('/api/auth/expire'))
+
+    expect(resHeartbeat.status).toBe(200)
+    expect(resExpire.status).toBe(200)
+    expect(getClaims).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it('rutas /api/* reciben 401/503 JSON y Server Actions (Next-Action) no reciben 307 al vencer', async () => {
+    const expiredApi = setupProxyClient({
+      claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
+      rpcResult: { data: false, error: null },
+    })
+    const resApi = await updateSession(makeRequest('/api/dashboard/prefs'))
+    expect(expiredApi.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(resApi.status).toBe(401)
+    expect(await resApi.json()).toEqual({
+      ok: false,
+      expired: true,
+      error: 'Sesión expirada.',
+    })
+
+    const expiredAction = setupProxyClient({
+      claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
+      rpcResult: { data: false, error: null },
+    })
+    const actionReq = new NextRequest('https://app.sgrh.cr/dashboard', {
+      method: 'POST',
+      headers: { 'next-action': 'action-id-123' },
+    })
+    actionReq.cookies.set('sb-example-auth-token', 'stale')
+    const resAction = await updateSession(actionReq)
+    expect(expiredAction.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(resAction.status).toBe(200)
+    expect(resAction.headers.get('location')).toBeNull()
+  })
+
+  it('si sgrh_sesion_vigente devuelve error o rechaza, bloquea fail-closed con 503 SIN revocar la sesión viva', async () => {
     const first = setupProxyClient({
       claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
       rpcResult: { data: null, error: { message: 'db error' } },
     })
     const resError = await updateSession(makeRequest('/dashboard'))
-    expect(first.signOut).toHaveBeenCalledWith({ scope: 'local' })
-    expect(new URL(resError.headers.get('location')!).pathname).toBe('/login')
+    expect(first.signOut).not.toHaveBeenCalled()
+    expect(resError.status).toBe(503)
 
     const second = setupProxyClient({
-      claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
+      claims: { sub: 'k1', app_metadata: { rol: 'KIOSCO' } },
       rpcRejects: new Error('network down'),
     })
-    const resReject = await updateSession(makeRequest('/dashboard'))
-    expect(second.signOut).toHaveBeenCalledWith({ scope: 'local' })
-    expect(new URL(resReject.headers.get('location')!).pathname).toBe('/login')
+    const resReject = await updateSession(makeRequest('/kiosco'))
+    expect(second.signOut).not.toHaveBeenCalled()
+    expect(resReject.status).toBe(503)
+
+    const third = setupProxyClient({
+      claims: { sub: 'u1', app_metadata: { rol: 'ADMIN' } },
+      rpcResult: { data: null, error: { message: 'timeout' } },
+    })
+    const resApiErr = await updateSession(makeRequest('/api/dashboard/prefs'))
+    expect(third.signOut).not.toHaveBeenCalled()
+    expect(resApiErr.status).toBe(503)
   })
 
   it('usuario con JWT revocado entrando a /login limpia cookies y NO rebota a /dashboard (previene bucle)', async () => {
@@ -182,7 +270,7 @@ describe('updateSession (proxy)', () => {
     expect(res.headers.get('x-middleware-request-cookie') ?? '').not.toContain('stale-jwt-cookie')
   })
 
-  it('cuenta KIOSCO con sesión revocada limpia cookies y redirige a /login en vez de quedar atrapada en /kiosco', async () => {
+  it('cuenta KIOSCO con sesión revocada limpia cookies y redirige a /unauthorized?motivo=expirada', async () => {
     const { signOut } = setupProxyClient({
       claims: { sub: 'k1', app_metadata: { rol: 'KIOSCO', empresa_id: 1 } },
       rpcResult: { data: false, error: null },
@@ -194,7 +282,9 @@ describe('updateSession (proxy)', () => {
 
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(res.status).toBe(307)
-    expect(new URL(res.headers.get('location')!).pathname).toBe('/login')
+    const loc = new URL(res.headers.get('location')!)
+    expect(loc.pathname).toBe('/unauthorized')
+    expect(loc.search).toBe('?motivo=expirada')
     expect(res.cookies.get('sb-auth-token')?.value).toBe('')
   })
 })

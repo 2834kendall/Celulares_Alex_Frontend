@@ -72,7 +72,8 @@ y `resetPasswordSchema` son alias suyos.
 - **Validación de sesión viva:** cuando hay sesión, `proxy.ts`, `DashboardLayout`,
   `requirePermission()` (`lib/auth/session-active.ts` con `React.cache`) y los helpers RLS
   verifican en Postgres (`sgrh_sesion_vigente()` → `sgrh_private.sesion_activa()`) que la
-  sesión siga activa y sin ban ni desactivación; si fue revocada, el proxy limpia las cookies
-  localmente y expulsa a `/login` en la siguiente petición.
+  sesión siga activa, sin ban ni desactivación y dentro del tiempo de inactividad del rol; si
+  venció o fue revocada, el proxy limpia las cookies localmente y redirige a
+  `/unauthorized?motivo=expirada` en la siguiente petición.
 - **Cobertura 100 % obligatoria** en `modules/auth/**` y `lib/auth/**` (`vitest.config.ts`).
   Si tocás algo acá, corré `pnpm test:coverage` antes de darlo por cerrado.

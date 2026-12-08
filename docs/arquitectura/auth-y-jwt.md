@@ -66,18 +66,21 @@ respaldados por `sgrh_private.sesion_activa()`.
 
 - Viven en `public` porque Supabase no permite crear funciones en `auth`.
 - Son `STABLE`: Postgres los evalúa una vez por consulta, no por fila, validando en cada
-  sentencia que la sesión siga en `auth.sessions`, sin ban, con `usr_activo = true` y
-  asignación activa en la empresa del JWT.
+  sentencia que la sesión siga en `auth.sessions`, sin ban, con `usr_activo = true`, asignación
+  activa en la empresa del JWT y vigencia por inactividad según `sgrh_cat_roles.rol_inactividad_min`
+  (`coalesce(sa.ultima_actividad, s.created_at)` contra `sgrh_private.sesion_actividad`; `NULL`
+  solo para el rol de kiosco con `ASISTENCIA_KIOSCO`).
 - `EXECUTE` revocado de `PUBLIC` y devuelto **solo** a `authenticated`: las policies los
   necesitan, y un usuario anónimo no.
 
-## Consecuencia: permisos nuevos y revocación inmediata
+## Consecuencia: permisos nuevos, inactividad y revocación inmediata
 
 Si cambian los permisos de un rol o una asignación activa, **el usuario tiene que cerrar sesión y
-volver a entrar** para recibir permisos nuevos en el token. En cambio, al desactivar un usuario
-se revocan sus sesiones de inmediato (`sgrh_revoke_user_sessions`) y `sgrh_sesion_vigente()` +
-`sgrh_private.sesion_activa()` cortan tanto el SSR/proxy como la RLS en la siguiente petición,
-sin esperar a que expire el JWT.
+volver a entrar** para recibir permisos nuevos en el token. En cambio, el tiempo de inactividad por
+rol (`rol_inactividad_min`, `15..1440` min) aplica de inmediato y al desactivar un usuario se
+revocan sus sesiones (`sgrh_revoke_user_sessions`): `sgrh_sesion_vigente()` +
+`sgrh_private.sesion_activa()` cortan tanto el SSR/proxy como la RLS en la siguiente petición, sin
+esperar a que expire el JWT, y redirigen a `/unauthorized?motivo=expirada`.
 
 ## Dónde se consume en Next
 
@@ -85,11 +88,14 @@ Toda interacción con Supabase Auth corre en el servidor; no existe `createBrows
 app y los permisos llegan a la UI como props desde Server Components. Gracias a eso las cookies de
 sesión (`sb-*-auth-token*`) se emiten con `HttpOnly`, `SameSite=Lax` y `Secure` en producción.
 
-| archivo                          | uso                                                                                                                         |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `lib/supabase/server.ts`         | cliente de sesión para Server Components, Server Actions y Route Handlers (RLS activa)                                      |
-| `lib/supabase/cookieOptions.ts`  | opciones compartidas de la cookie de sesión (`httpOnly: true`, `sameSite: 'lax'`, `secure` en producción, `maxAge` acotado) |
-| `lib/supabase/admin.ts`          | `createAdminClient`, con la secret key; se salta la RLS                                                                     |
-| `lib/supabase/proxy.ts`          | refresco de sesión y validación contra `sgrh_sesion_vigente()`, limpiando cookies localmente si la sesión fue revocada      |
-| `lib/auth/session-active.ts`     | `isSessionActive()` y `getActiveSessionClaims()` memoizados con `React.cache` por request                                   |
-| `lib/auth/require-permission.ts` | guard; valida claims y sesión activa (`getActiveSessionClaims()`), memoizado por request con `React.cache`                  |
+| archivo                                            | uso                                                                                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lib/supabase/server.ts`                           | cliente de sesión para Server Components, Server Actions y Route Handlers (RLS activa)                                                                       |
+| `lib/supabase/cookieOptions.ts`                    | opciones compartidas de la cookie de sesión (`httpOnly: true`, `sameSite: 'lax'`, `secure` en producción, `maxAge` acotado)                                  |
+| `lib/supabase/admin.ts`                            | `createAdminClient`, con la secret key; se salta la RLS                                                                                                      |
+| `lib/supabase/proxy.ts`                            | refresco de sesión y validación contra `sgrh_sesion_vigente()`, limpiando cookies localmente (`scope: 'local'`) y enviando a `/unauthorized?motivo=expirada` |
+| `lib/auth/session-active.ts`                       | `isSessionActive()` y `getActiveSessionClaims()` memoizados con `React.cache` por request                                                                    |
+| `lib/auth/require-permission.ts`                   | guard; valida claims y sesión activa (`getActiveSessionClaims()`), memoizado por request con `React.cache`                                                   |
+| `app/api/auth/heartbeat/route.ts`                  | `POST` ante interacción real; llama `sgrh_registrar_actividad()` (throttle 30 s) y responde `401` con `signOut({ scope: 'local' })` si venció                |
+| `app/api/auth/expire/route.ts`                     | `POST` al agotarse el contador de inactividad; limpia sesión local y cookies de preferencias                                                                 |
+| `modules/auth/components/SessionActivityGuard.tsx` | monitor cliente en `AppShell` (inerte para kiosco): sincroniza pestañas vía `localStorage`, pulsa cada 60 s ante actividad real y avisa 2 min antes          |

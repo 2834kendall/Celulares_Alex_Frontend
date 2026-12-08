@@ -42,7 +42,16 @@ import {
   uncheckPermission,
   type PermissionGroupIcon,
 } from './permissions'
-import { roleSchema, type RoleInput, type RoleSummary, type RolesSettings } from './types'
+import {
+  INACTIVIDAD_MAX,
+  INACTIVIDAD_MIN,
+  INACTIVIDAD_PRESETS,
+  formatInactividad,
+  roleSchema,
+  type RoleInput,
+  type RoleSummary,
+  type RolesSettings,
+} from './types'
 
 const ICONS: Record<PermissionGroupIcon, LucideIcon> = {
   users: Users,
@@ -104,6 +113,7 @@ export function RoleEditor({ data, role, base, initial }: RoleEditorProps) {
   })
 
   const permisos = useWatch({ control, name: 'permisos' }) ?? []
+  const inactividadMin = useWatch({ control, name: 'inactividadMin' })
   const selected = new Set(permisos)
 
   const actorPerms = new Set(data.actorPermisos)
@@ -257,6 +267,90 @@ export function RoleEditor({ data, role, base, initial }: RoleEditorProps) {
                   <p className="mt-1 text-xs text-rose-700">{errors.descripcion.message}</p>
                 )}
               </div>
+            </div>
+
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              {readOnly ? (
+                <>
+                  <span id="rol-inactividad-label" className={FIELD_LABEL}>
+                    Cierre de sesión por inactividad
+                  </span>
+                  <p
+                    aria-labelledby="rol-inactividad-label"
+                    className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-700"
+                  >
+                    Sin límite (dispositivo permanente)
+                  </p>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="rol-inactividad" className={FIELD_LABEL}>
+                    Cierre de sesión por inactividad
+                  </label>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="rol-inactividad"
+                          type="number"
+                          inputMode="numeric"
+                          min={INACTIVIDAD_MIN}
+                          max={INACTIVIDAD_MAX}
+                          step={1}
+                          {...register('inactividadMin', { valueAsNumber: true })}
+                          aria-invalid={errors.inactividadMin ? true : undefined}
+                          aria-describedby={
+                            errors.inactividadMin ? 'rol-inactividad-error' : 'rol-inactividad-hint'
+                          }
+                          className={cn(INPUT_CLASSES, 'min-h-11 w-28 tabular-nums')}
+                        />
+                        <span className="text-sm font-medium text-slate-600">minutos</span>
+                      </div>
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="group"
+                        aria-label="Tiempos rápidos de inactividad"
+                      >
+                        {INACTIVIDAD_PRESETS.map((preset) => {
+                          const active = inactividadMin === preset
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={busy}
+                              onClick={() =>
+                                setValue('inactividadMin', preset, {
+                                  shouldDirty: true,
+                                  shouldValidate: true,
+                                })
+                              }
+                              className={cn(
+                                'min-h-9 pointer-coarse:min-h-11 rounded-lg border px-2.5 text-xs font-semibold transition',
+                                active
+                                  ? 'border-brand-600 bg-brand-50 text-brand-800'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                              )}
+                            >
+                              {formatInactividad(preset)}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    {errors.inactividadMin ? (
+                      <p id="rol-inactividad-error" className="text-xs text-rose-700">
+                        {errors.inactividadMin.message}
+                      </p>
+                    ) : (
+                      <p id="rol-inactividad-hint" className="text-xs text-slate-500">
+                        Entre {INACTIVIDAD_MIN} y {INACTIVIDAD_MAX} minutos (24 h). Los cambios de
+                        inactividad aplican de inmediato a las sesiones activas de este rol.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </section>
 
@@ -441,7 +535,7 @@ export function RoleEditor({ data, role, base, initial }: RoleEditorProps) {
             </p>
             <p className="mt-3 border-t border-slate-200 pt-3 text-xs text-slate-500">
               {role
-                ? 'Verán el cambio cuando su sesión se renueve, dentro de la próxima hora, o al volver a iniciar sesión.'
+                ? 'Los permisos nuevos aplican cuando la sesión se renueva; el tiempo de inactividad aplica de inmediato.'
                 : 'Nadie lo tiene todavía: se asigna desde Usuarios después de crearlo.'}
             </p>
           </section>

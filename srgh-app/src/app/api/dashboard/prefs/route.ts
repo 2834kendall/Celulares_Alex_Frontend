@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getActiveSessionClaims } from '@/lib/auth/session-active'
 import { dashboardPrefsSchema } from '@/modules/dashboard/lib/panels'
 import {
   DASHBOARD_PREFS_COOKIE,
@@ -32,9 +32,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'La personalización no es válida.' }, { status: 400 })
   }
 
-  const supabase = await createClient()
-  const { data: session } = await supabase.auth.getClaims()
-  const usrId = ((session?.claims.app_metadata ?? {}) as Partial<SgrhJwtClaims>).usr_id
+  const claims = await getActiveSessionClaims()
+  const usrId = ((claims?.app_metadata ?? {}) as Partial<SgrhJwtClaims>).usr_id
   if (!usrId) {
     return NextResponse.json({ error: 'No se encontró la sesión del usuario.' }, { status: 401 })
   }

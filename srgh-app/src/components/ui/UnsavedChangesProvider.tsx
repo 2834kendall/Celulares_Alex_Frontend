@@ -28,6 +28,7 @@ interface LeaveOptions {
 interface ChangesContext {
   register: (id: symbol, participant: UnsavedParticipant) => () => void
   requestLeave: (action: () => void, options?: LeaveOptions) => void
+  forceLeave: (action: () => void) => void
 }
 const Context = createContext<ChangesContext | null>(null)
 export function useUnsavedRegistry() {
@@ -54,6 +55,7 @@ function ChangesController({ children }: { children: React.ReactNode }) {
   } | null>(null)
   const pendingRef = useRef(false)
   const navigationDecision = useRef(false)
+  const bypassRef = useRef(false)
   const register = useCallback((id: symbol, participant: UnsavedParticipant) => {
     participants.current.set(id, participant)
     return () => {
@@ -93,9 +95,17 @@ function ChangesController({ children }: { children: React.ReactNode }) {
       hasFiles: affected.some(([, p]) => p.read().hasFiles),
     })
   }, [])
+  const forceLeave = useCallback((action: () => void) => {
+    bypassRef.current = true
+    pendingRef.current = false
+    setPending(null)
+    window.dispatchEvent(new Event('sgrh:unsaved-change'))
+    action()
+  }, [])
   const navigationEnabled = useCallback(({ type, to }: { type: string; to?: string }) => {
-    // Session revocation must remain effective even with an unfinished form.
-    if (to && ['/login', '/access-denied'].includes(new URL(to, location.href).pathname))
+    if (bypassRef.current) return false
+    // Session revocation/expiration must remain effective even with an unfinished form.
+    if (to && ['/login', '/unauthorized'].includes(new URL(to, location.href).pathname))
       return false
     return (
       type !== 'refresh' &&
@@ -118,6 +128,7 @@ function ChangesController({ children }: { children: React.ReactNode }) {
   useNavigationGuard({ enabled: navigationEnabled, confirm: confirmNavigation })
   useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
+      if (bypassRef.current) return
       if (![...participants.current.values()].some((p) => p.read().dirty)) return
       event.preventDefault()
       event.returnValue = ''
@@ -126,7 +137,7 @@ function ChangesController({ children }: { children: React.ReactNode }) {
     // The hook notifies this provider through a lightweight custom event.
     function update() {
       window.removeEventListener('beforeunload', beforeUnload)
-      if ([...participants.current.values()].some((p) => p.read().dirty))
+      if (!bypassRef.current && [...participants.current.values()].some((p) => p.read().dirty))
         window.addEventListener('beforeunload', beforeUnload)
     }
     function linkClick(event: MouseEvent) {
@@ -176,7 +187,7 @@ function ChangesController({ children }: { children: React.ReactNode }) {
     decision.action()
   }
   return (
-    <Context.Provider value={{ register, requestLeave }}>
+    <Context.Provider value={{ register, requestLeave, forceLeave }}>
       {children}
       {pending &&
         createPortal(

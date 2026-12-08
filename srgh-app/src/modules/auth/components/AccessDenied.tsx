@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, LogIn, ShieldX } from 'lucide-react'
+import { ArrowLeft, Clock, LogIn, ShieldX } from 'lucide-react'
 import { AUTH_SUBMIT, SubmitSheen } from '@/modules/auth/components/AuthShell'
 import { LogoutButton } from '@/modules/auth/components/LogoutButton'
 import { PublicStateScreen } from '@/modules/auth/components/PublicStateScreen'
@@ -16,17 +16,20 @@ const DESCRIPTION: Record<AccessExit, string> = {
   login: 'Tu sesión no está activa. Iniciá sesión para continuar.',
 }
 
+const EXPIRED_DESCRIPTION =
+  'Tu sesión se cerró por inactividad o fue finalizada. Iniciá sesión de nuevo para continuar.'
+
 /**
- * Pantalla de "acceso no autorizado", con el guardia de las escenas de
- * estado. Lo que ofrece depende de quién llega (ver accessExit).
+ * Pantalla de "acceso no autorizado" (o sesión expirada), con el guardia de
+ * las escenas de estado. Lo que ofrece depende de quién llega (ver accessExit).
  */
-export function AccessDenied({ exit }: { exit: AccessExit }) {
+export function AccessDenied({ exit, expired = false }: { exit: AccessExit; expired?: boolean }) {
   return (
     <PublicStateScreen
       kind="forbidden"
-      badge={<ShieldX className="h-6 w-6" />}
-      title="Acceso no autorizado"
-      description={DESCRIPTION[exit]}
+      badge={expired ? <Clock className="h-6 w-6" /> : <ShieldX className="h-6 w-6" />}
+      title={expired ? 'Sesión expirada' : 'Acceso no autorizado'}
+      description={expired ? EXPIRED_DESCRIPTION : DESCRIPTION[exit]}
     >
       {exit === 'home' && (
         <>

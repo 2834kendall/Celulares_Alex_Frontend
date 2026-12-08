@@ -9,7 +9,7 @@ import { BUTTON_BASE, BUTTON_SIZES, BUTTON_VARIANTS } from '@/components/ui/Butt
 import { TOQUE_AMPLIADO } from '@/components/ui/styles'
 import { cn } from '@/lib/utils/cn'
 import { ASSIGNABLE_PERMISSIONS } from './permissions'
-import type { RoleSummary, RolesSettings } from './types'
+import { formatInactividad, type RoleSummary, type RolesSettings } from './types'
 
 const TOTAL = ASSIGNABLE_PERMISSIONS.length
 const assignable = new Set<string>(ASSIGNABLE_PERMISSIONS)
@@ -43,7 +43,7 @@ function RoleCard({ role }: { role: RoleSummary }) {
         </div>
         {role.descripcion && <p className="mt-1 text-sm text-slate-600">{role.descripcion}</p>}
       </div>
-      <dl className="flex shrink-0 gap-7">
+      <dl className="flex shrink-0 flex-wrap gap-x-6 gap-y-2 sm:gap-7">
         <div>
           <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Usuarios
@@ -56,6 +56,14 @@ function RoleCard({ role }: { role: RoleSummary }) {
           </dt>
           <dd className="text-lg font-semibold text-slate-900">
             {permisos} <span className="text-sm font-medium text-slate-500">de {TOTAL}</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Inactividad
+          </dt>
+          <dd className="text-lg font-semibold text-slate-900">
+            {formatInactividad(role.inactividadMin)}
           </dd>
         </div>
       </dl>
