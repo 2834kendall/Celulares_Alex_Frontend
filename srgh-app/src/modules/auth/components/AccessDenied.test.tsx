@@ -61,4 +61,12 @@ describe('<AccessDenied />', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByText(/tu sesión no está activa/i)).toBeInTheDocument()
   })
+
+  it('cuando la sesión expiró muestra título y mensaje específicos con botón al login', () => {
+    render(<AccessDenied exit="login" expired />)
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Sesión expirada' })).toBeVisible()
+    expect(screen.getByText(/se cerró por inactividad o fue finalizada/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /iniciar sesión/i })).toHaveAttribute('href', '/login')
+  })
 })

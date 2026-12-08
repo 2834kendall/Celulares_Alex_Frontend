@@ -1,6 +1,38 @@
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 
+export interface SessionState {
+  vigente: boolean
+  /** Minutos de inactividad efectivos del rol activo en BD; null = kiosco permanente. */
+  inactividadMin: number | null
+  /** Segundos restantes respecto a now() de Postgres; null si es permanente o inválida. */
+  restanteSeg: number | null
+}
+
+/**
+ * Consulta en Postgres el estado completo en vivo de la sesión (vigencia,
+ * límite de inactividad del rol real en `sgrh_usuarios_empresa_rol` y
+ * segundos restantes respecto a `now()` de Postgres). Devuelve `null` ante
+ * error de transporte/BD.
+ */
+export const getSessionState = cache(async (): Promise<SessionState | null> => {
+  try {
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('sgrh_estado_sesion')
+    const row = Array.isArray(data) ? data[0] : data
+    if (error || !row) {
+      return null
+    }
+    return {
+      vigente: row.vigente === true,
+      inactividadMin: typeof row.inactividad_min === 'number' ? row.inactividad_min : null,
+      restanteSeg: typeof row.restante_seg === 'number' ? row.restante_seg : null,
+    }
+  } catch {
+    return null
+  }
+})
+
 /**
  * Verifica en Postgres si la sesión del JWT sigue vigente (`auth.sessions`,
  * usuario no baneado, `usr_activo = true` y asignación activa en la empresa

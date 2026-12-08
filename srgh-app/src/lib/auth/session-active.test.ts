@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getActiveSessionClaims, isSessionActive } from './session-active'
+import { getActiveSessionClaims, getSessionState, isSessionActive } from './session-active'
 import { createClient } from '@/lib/supabase/server'
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -92,5 +92,51 @@ describe('getActiveSessionClaims', () => {
     mockSupabase({ claims, rpcResult: { data: true, error: null } })
 
     await expect(getActiveSessionClaims()).resolves.toEqual(claims)
+  })
+})
+
+describe('getSessionState', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('devuelve vigencia, inactividad y segundos restantes cuando sgrh_estado_sesion responde fila', async () => {
+    const { rpc } = mockSupabase({
+      rpcResult: {
+        data: [{ vigente: true, inactividad_min: 45, restante_seg: 2100 }],
+        error: null,
+      },
+    })
+
+    await expect(getSessionState()).resolves.toEqual({
+      vigente: true,
+      inactividadMin: 45,
+      restanteSeg: 2100,
+    })
+    expect(rpc).toHaveBeenCalledWith('sgrh_estado_sesion')
+
+    // También tolera respuesta como objeto único (kiosco con nulls)
+    mockSupabase({
+      rpcResult: {
+        data: { vigente: true, inactividad_min: null, restante_seg: null },
+        error: null,
+      },
+    })
+    await expect(getSessionState()).resolves.toEqual({
+      vigente: true,
+      inactividadMin: null,
+      restanteSeg: null,
+    })
+  })
+
+  it('devuelve null ante error, lista vacía o excepción', async () => {
+    mockSupabase({ rpcResult: { data: [], error: null } })
+    await expect(getSessionState()).resolves.toBeNull()
+
+    mockSupabase({ rpcResult: { data: null, error: { message: 'boom' } } })
+    await expect(getSessionState()).resolves.toBeNull()
+
+    mockSupabase({ rpcRejects: new Error('network') })
+    await expect(getSessionState()).resolves.toBeNull()
   })
 })
