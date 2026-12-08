@@ -30,3 +30,28 @@ export const sessionCookieOptions = {
   secure: process.env.NODE_ENV === 'production',
   maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,
 } as const
+
+/**
+ * Impone el tope `SESSION_COOKIE_MAX_AGE_SECONDS` y `httpOnly: true` en
+ * `setAll` de `server.ts` y `proxy.ts`.
+ *
+ * `@supabase/ssr` v0.12.0 sobreescribe `maxAge` con su default de 400 dias al
+ * construir `setCookieOptions`, descartando `cookieOptions.maxAge`. Re-aplicar
+ * el tope aqui (preservando `maxAge: 0` al borrar cookies) garantiza que la
+ * cookie de sesion nunca supere 7 dias.
+ */
+export function withCappedSessionCookieOptions<
+  T extends { maxAge?: number } = Record<string, never>,
+>(value: string, options?: T) {
+  const isDeleting = value === '' || options?.maxAge === 0
+  const maxAge = isDeleting
+    ? 0
+    : Math.min(options?.maxAge ?? SESSION_COOKIE_MAX_AGE_SECONDS, SESSION_COOKIE_MAX_AGE_SECONDS)
+
+  return {
+    ...sessionCookieOptions,
+    ...options,
+    httpOnly: true as const,
+    maxAge,
+  }
+}
