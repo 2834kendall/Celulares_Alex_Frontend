@@ -37,6 +37,10 @@ export default function config(phase: string): NextConfig {
     distDir: process.env.SGRH_E2E === '1' ? '.e2e/next' : '.next',
     typescript: process.env.SGRH_E2E === '1' ? { tsconfigPath: 'tsconfig.e2e.json' } : {},
     /* config options here */
+    // exceljs es solo servidor (planillas XLSX) y su dependencia unzipper >=0.12.4
+    // hace require opcional de @aws-sdk/client-s3 en s3_v3; marcarlo externo evita
+    // que Turbopack intente resolver ese modulo opcional en build.
+    serverExternalPackages: ['exceljs'],
     allowedDevOrigins: ['172.30.208.1'],
     env: faceModelsHash ? { NEXT_PUBLIC_FACE_MODELS_HASH: faceModelsHash } : {},
     experimental: {

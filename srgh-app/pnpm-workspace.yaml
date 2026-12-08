@@ -42,3 +42,7 @@ overrides:
   # corregida en 11.0.10. Apuntado a su consumidor: los minimatch 3 y 5 del
   # arbol esperan otra API (ver brace-expansion arriba).
   '@typescript-eslint/typescript-estree>minimatch': '>=11.0.10 <12.0.0'
+  # Lo trae exceljs (importacion/exportacion de planillas XLSX). GHSA-2756-j7rr-9464
+  # (CVE-2026-59972, alta CVSS 8.1): path traversal por prefijo hermano al extraer
+  # ZIP, corregida en 0.12.4.
+  unzipper: '>=0.12.4 <1.0.0'
