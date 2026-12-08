@@ -18,3 +18,11 @@ SELECT cron.schedule(
   '5 6 * * *',
   $$SELECT sgrh_private.cerrar_contratos_programados()$$
 );
+
+-- Elimina sesiones vencidas por inactividad en auth.sessions junto con sus
+-- filas en sgrh_private.sesion_actividad. Ver sgrh_private.limpiar_sesiones_inactivas().
+SELECT cron.schedule(
+  'limpiar-sesiones-inactivas',
+  '15 6 * * *',
+  $$SELECT sgrh_private.limpiar_sesiones_inactivas()$$
+);

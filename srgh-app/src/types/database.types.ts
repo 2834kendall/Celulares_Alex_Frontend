@@ -1025,6 +1025,7 @@ export type Database = {
           rol_descripcion: string | null
           rol_empresa_id: number | null
           rol_id: number
+          rol_inactividad_min: number | null
           rol_nombre: string
           rol_updated_at: string | null
         }
@@ -1034,6 +1035,7 @@ export type Database = {
           rol_descripcion?: string | null
           rol_empresa_id?: number | null
           rol_id?: never
+          rol_inactividad_min?: number | null
           rol_nombre: string
           rol_updated_at?: string | null
         }
@@ -1043,6 +1045,7 @@ export type Database = {
           rol_descripcion?: string | null
           rol_empresa_id?: number | null
           rol_id?: never
+          rol_inactividad_min?: number | null
           rol_nombre?: string
           rol_updated_at?: string | null
         }
@@ -3513,6 +3516,14 @@ export type Database = {
         Args: { p_actor: string; p_empresa: number; p_id: number }
         Returns: string
       }
+      sgrh_estado_sesion: {
+        Args: never
+        Returns: {
+          inactividad_min: number | null
+          restante_seg: number | null
+          vigente: boolean
+        }[]
+      }
       sgrh_kiosk_context: {
         Args: { p_auth: string; p_empresa: number; p_session?: string }
         Returns: Json
@@ -3527,6 +3538,7 @@ export type Database = {
         }
         Returns: string
       }
+      sgrh_registrar_actividad: { Args: never; Returns: boolean }
       sgrh_revoke_user_sessions: {
         Args: { p_auth: string }
         Returns: undefined
@@ -3551,6 +3563,7 @@ export type Database = {
           p_descripcion: string | null
           p_empresa: number
           p_id: number | null
+          p_inactividad_min?: number
           p_nombre: string
           p_permisos: string[]
         }

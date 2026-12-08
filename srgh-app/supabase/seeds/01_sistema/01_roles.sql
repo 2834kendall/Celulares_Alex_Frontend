@@ -39,29 +39,29 @@
 -- proyecto original — por eso falta el 1, que era SUPERADMIN.
 -- =====================================================================
 
-INSERT INTO public.sgrh_cat_roles (rol_id, rol_codigo, rol_nombre, rol_descripcion, rol_activo)
+INSERT INTO public.sgrh_cat_roles (rol_id, rol_codigo, rol_nombre, rol_descripcion, rol_activo, rol_inactividad_min)
 OVERRIDING SYSTEM VALUE
 VALUES
   -- ── Activos: el modelo de producción ──────────────────────────────────
-  (2,  'ADMIN',    'Administrador de Empresa', 'Administra una empresa y todas sus sucursales', true),
-  (4,  'GERENTE',  'Gerente de Sucursal',      'Opera una sucursal: asistencia, ausencias, horarios y evaluaciones de su personal', true),
-  (8,  'EMPLEADO', 'Empleado',                 'Acceso únicamente a su propia información', true),
+  (2,  'ADMIN',    'Administrador de Empresa', 'Administra una empresa y todas sus sucursales', true, 45),
+  (4,  'GERENTE',  'Gerente de Sucursal',      'Opera una sucursal: asistencia, ausencias, horarios y evaluaciones de su personal', true, 45),
+  (8,  'EMPLEADO', 'Empleado',                 'Acceso únicamente a su propia información', true, 120),
   -- KIOSCO nace inactivo a propósito: se habilita solo cuando hay una tablet
   -- física montada. Es una cuenta de dispositivo compartido con sesión
-  -- permanente, así que no debe existir "por si acaso".
-  (13, 'KIOSCO',   'Kiosco de asistencia',     'Cuenta de dispositivo compartido: solo registra marcas de asistencia', false),
+  -- permanente (rol_inactividad_min = NULL), así que no debe existir "por si acaso".
+  (13, 'KIOSCO',   'Kiosco de asistencia',     'Cuenta de dispositivo compartido: solo registra marcas de asistencia', false, NULL),
 
   -- ── Inactivos: definidos, no asignables ───────────────────────────────
   -- Se conservan con su matriz de permisos para no reconstruirla desde cero
   -- si el equipo crece. Activar = UPDATE sgrh_cat_roles SET rol_activo = true.
-  (3,  'RRHH',          'Encargado de Recursos Humanos', 'Gestión de empleados, nómina y evaluaciones',      false),
-  (5,  'SUPERVISOR',    'Supervisor de Sucursal',        'Supervisa una sucursal específica',                false),
-  (6,  'CONTADOR',      'Contador / Nómina',             'Gestión de nómina y pagos',                        false),
-  (7,  'RECLUTADOR',    'Reclutador',                    'Gestión de procesos de reclutamiento y selección', false),
-  (9,  'AUDITOR',       'Auditor Interno',               'Consulta de reportes y auditoría',                 false),
-  (10, 'JEFE_SUCURSAL', 'Jefe de Sucursal',              'Gestión operativa de una sucursal',                false),
-  (11, 'SOPORTE',       'Soporte Técnico',               'Soporte y configuración del sistema',              false),
-  (12, 'EVALUADOR',     'Evaluador de Desempeño',        'Realiza evaluaciones de desempeño',                false)
+  (3,  'RRHH',          'Encargado de Recursos Humanos', 'Gestión de empleados, nómina y evaluaciones',      false, 45),
+  (5,  'SUPERVISOR',    'Supervisor de Sucursal',        'Supervisa una sucursal específica',                false, 45),
+  (6,  'CONTADOR',      'Contador / Nómina',             'Gestión de nómina y pagos',                        false, 45),
+  (7,  'RECLUTADOR',    'Reclutador',                    'Gestión de procesos de reclutamiento y selección', false, 120),
+  (9,  'AUDITOR',       'Auditor Interno',               'Consulta de reportes y auditoría',                 false, 45),
+  (10, 'JEFE_SUCURSAL', 'Jefe de Sucursal',              'Gestión operativa de una sucursal',                false, 45),
+  (11, 'SOPORTE',       'Soporte Técnico',               'Soporte y configuración del sistema',              false, 45),
+  (12, 'EVALUADOR',     'Evaluador de Desempeño',        'Realiza evaluaciones de desempeño',                false, 120)
 ON CONFLICT DO NOTHING;
 
 -- Sin esto, el próximo rol creado desde la UI intentaría reusar el id 1.
