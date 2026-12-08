@@ -21,11 +21,16 @@ import { SettingsModeHeader } from '@/modules/settings/components/SettingsModeHe
 import { SettingsSidebarNav } from '@/modules/settings/components/SettingsSidebarNav'
 import { SettingsSearch } from '@/modules/settings/components/SettingsSearch'
 import { isSettingsPath, rememberReturnPath } from '@/modules/settings/lib/returnPath'
+import { SessionActivityGuard } from '@/modules/auth/components/SessionActivityGuard'
 
 interface AppShellProps {
   permisos: string[]
   email: string
   rol: string | null
+  /** Minutos máximos de inactividad del rol activo; null = sin límite (inerte). */
+  inactividadMin?: number | null
+  /** Milisegundos restantes calculados por Postgres al cargar el shell. */
+  initialRemainingMs?: number | null
   /** Nombre real de la empresa (cargado server-side desde sgrh_empresas). */
   empresaNombre: string
   /** URL firmada del logo (de la marca, o el de la empresa), o null para mostrar la inicial. */
@@ -82,6 +87,8 @@ export function AppShell({
   permisos,
   email,
   rol,
+  inactividadMin = null,
+  initialRemainingMs = null,
   empresaNombre,
   logoUrl = null,
   marcaNombre = null,
@@ -281,6 +288,12 @@ export function AppShell({
           </MobileDrawerPanel>
         </div>
       )}
+
+      {/* Monitor de inactividad por rol: inerte si inactividadMin === null */}
+      <SessionActivityGuard
+        inactividadMin={inactividadMin}
+        initialRemainingMs={initialRemainingMs}
+      />
 
       {/* Cuerpo: sidebar + contenido */}
       <div className="flex flex-1">

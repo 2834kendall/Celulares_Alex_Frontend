@@ -107,3 +107,15 @@ export function useConfirmLeave() {
     [registry]
   )
 }
+
+/** Salida forzada (expiración/revocación de sesión): omite diálogo, busy y beforeunload. */
+export function useForceLeave() {
+  const registry = useUnsavedRegistry()
+  return useCallback(
+    (action: () => void) => {
+      if (registry) registry.forceLeave(action)
+      else action()
+    },
+    [registry]
+  )
+}
