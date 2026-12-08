@@ -167,10 +167,14 @@ export async function updateSession(request: NextRequest) {
     )
   }
 
-  // Server Actions (`Next-Action`): evitar 307 POST hacia /unauthorized, que
-  // rompe el protocolo de acciones. Propagamos cookies ya limpiadas para que
-  // `logout()` limpie preferencias o `requirePermission()` redirija con el
-  // protocolo propio de Next.
+  // Server Actions (`Next-Action`):
+  // - Ante fallo transitorio de BD/red respondemos 503 sin tocar cookies.
+  // - Cuando la sesión expiró (`sessionExpired`) dejamos pasar con cookies
+  //   limpias para evitar un 307 POST hacia /unauthorized y permitir que
+  //   `logout()` limpie preferencias.
+  // - Sin cookies (`!sessionExpired`, p. ej. sesión borrada) conservamos la
+  //   redirección a /login: el cliente de Next la trata como fallo de acción y
+  //   mantiene abierto el diálogo con aviso de reintento (ver brands.spec.ts).
   if (isServerAction && !hasSession) {
     if (transientError) {
       return new NextResponse('Servicio temporalmente no disponible.', {
@@ -178,7 +182,9 @@ export async function updateSession(request: NextRequest) {
         headers: { 'Cache-Control': 'no-store' },
       })
     }
-    return supabaseResponse
+    if (sessionExpired) {
+      return supabaseResponse
+    }
   }
 
   if (pathname === '/') {
