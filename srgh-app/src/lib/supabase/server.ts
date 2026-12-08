@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { Database } from '@/types/database.types'
 import { env } from '@/lib/env'
-import { sessionCookieOptions } from '@/lib/supabase/cookieOptions'
+import { sessionCookieOptions, withCappedSessionCookieOptions } from '@/lib/supabase/cookieOptions'
 import { timedFetch } from './timedFetch'
 
 /**
@@ -26,7 +26,7 @@ export const createClient = cache(async () => {
         setAll(cookiesToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
+              cookieStore.set(name, value, withCappedSessionCookieOptions(value, options))
             )
           } catch {
             // The `setAll` method can be called from a Server Component.
